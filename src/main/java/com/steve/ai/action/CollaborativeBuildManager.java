@@ -7,6 +7,7 @@ import net.minecraft.world.level.block.Block;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Manages collaborative building where multiple Steves work on DIFFERENT SECTIONS of the same structure
@@ -24,12 +25,12 @@ public class CollaborativeBuildManager {
         
         public CollaborativeBuild(String structureId, List<BlockPlacement> buildPlan, BlockPos startPos) {
             this.structureId = structureId;
-            this.buildPlan = buildPlan;
+            this.buildPlan = buildPlan == null ? List.of() : List.copyOf(buildPlan);
             this.participatingSteves = ConcurrentHashMap.newKeySet();
             this.startPos = startPos;
             this.steveToSectionMap = new ConcurrentHashMap<>();
             this.nextSectionIndex = new AtomicInteger(0);
-            this.sections = divideBuildIntoSections(buildPlan);
+            this.sections = divideBuildIntoSections(this.buildPlan);
             
             SteveMod.LOGGER.info("Divided '{}' into {} sections for collaborative building", 
                 structureId, sections.size());
@@ -116,7 +117,10 @@ public class CollaborativeBuildManager {
         }
         
         public int getProgressPercentage() {
-            return (getBlocksPlaced() * 100) / buildPlan.size();
+            if (buildPlan.isEmpty()) {
+                return 100;
+            }
+            return Math.max(0, Math.min(100, (getBlocksPlaced() * 100) / buildPlan.size()));
         }
     }
     
@@ -168,17 +172,19 @@ public class CollaborativeBuildManager {
     }
     
     private static final Map<String, CollaborativeBuild> activeBuilds = new ConcurrentHashMap<>();
+    private static final AtomicLong BUILD_SEQUENCE = new AtomicLong();
     
     /**
      * Register a new collaborative build project
      */
-    public static CollaborativeBuild registerBuild(String structureType, List<BlockPlacement> buildPlan, BlockPos startPos) {
-        String structureId = structureType + "_" + System.currentTimeMillis();
+    public static synchronized CollaborativeBuild registerBuild(String structureType, List<BlockPlacement> buildPlan, BlockPos startPos) {
+        String safeType = structureType == null || structureType.isBlank() ? "structure" : structureType;
+        String structureId = safeType + "_" + System.currentTimeMillis() + "_" + BUILD_SEQUENCE.incrementAndGet();
         CollaborativeBuild build = new CollaborativeBuild(structureId, buildPlan, startPos);
         activeBuilds.put(structureId, build);
         
         SteveMod.LOGGER.info("Registered collaborative build '{}' at {} with {} blocks", 
-            structureType, startPos, buildPlan.size());
+            safeType, startPos, build.getTotalBlocks());
         
         return build;
     }
@@ -187,35 +193,29 @@ public class CollaborativeBuildManager {
      * Get the next block for a Steve to place (each Steve works on their own section)
      * Returns null if Steve's section is complete
      */
-    public static BlockPlacement getNextBlock(CollaborativeBuild build, String steveName) {
-        if (build.isComplete()) {
+    public static synchronized BlockPlacement getNextBlock(CollaborativeBuild build, String steveName) {
+        if (build == null || steveName == null || steveName.isBlank() || build.isComplete()) {
             return null;
         }
         
         build.participatingSteves.add(steveName);
         
-        // Assign Steve to a section if not already assigned
+        // Assign Steve to a section if not assigned or if the assigned section is finished.
         Integer sectionIndex = build.steveToSectionMap.get(steveName);
-        if (sectionIndex == null) {
+        if (sectionIndex == null || sectionIndex < 0 || sectionIndex >= build.sections.size()
+                || build.sections.get(sectionIndex).isComplete()) {
             sectionIndex = assignSteveToSection(build, steveName);
-            if (sectionIndex == null) {
-                // No sections available
-                return null;
-            }
         }
-        
-        BuildSection section = build.sections.get(sectionIndex);
-        BlockPlacement block = section.getNextBlock();
-        
-        if (block == null) {
-            if (sectionIndex != null) {
-                section = build.sections.get(sectionIndex);
-                block = section.getNextBlock();
-                if (block != null) {                }
+
+        // Alternate between helping other sections and taking the next block from ours.
+        while (sectionIndex != null) {
+            BlockPlacement block = build.sections.get(sectionIndex).getNextBlock();
+            if (block != null) {
+                return block;
             }
+            sectionIndex = assignSteveToSection(build, steveName);
         }
-        
-        return block;
+        return null;
     }
     
     /**
@@ -257,14 +257,20 @@ public class CollaborativeBuildManager {
     /**
      * Get an active build by ID
      */
-    public static CollaborativeBuild getBuild(String structureId) {
+    public static synchronized CollaborativeBuild getBuild(String structureId) {
+        if (structureId == null) {
+            return null;
+        }
         return activeBuilds.get(structureId);
     }
     
     /**
      * Complete and remove a build
      */
-    public static void completeBuild(String structureId) {
+    public static synchronized void completeBuild(String structureId) {
+        if (structureId == null) {
+            return;
+        }
         CollaborativeBuild build = activeBuilds.remove(structureId);
         if (build != null) {
             SteveMod.LOGGER.info("Collaborative build '{}' completed by {} Steves", 
@@ -275,9 +281,13 @@ public class CollaborativeBuildManager {
     /**
      * Check if there's an active build of a structure type
      */
-    public static CollaborativeBuild findActiveBuild(String structureType) {
+    public static synchronized CollaborativeBuild findActiveBuild(String structureType) {
+        if (structureType == null || structureType.isBlank()) {
+            return null;
+        }
+        String idPrefix = structureType + "_";
         for (CollaborativeBuild build : activeBuilds.values()) {
-            if (build.structureId.startsWith(structureType) && !build.isComplete()) {
+            if (build.structureId.startsWith(idPrefix) && !build.isComplete()) {
                 return build;
             }
         }
@@ -287,8 +297,7 @@ public class CollaborativeBuildManager {
     /**
      * Clean up completed builds
      */
-    public static void cleanupCompletedBuilds() {
+    public static synchronized void cleanupCompletedBuilds() {
         activeBuilds.entrySet().removeIf(entry -> entry.getValue().isComplete());
     }
 }
-
