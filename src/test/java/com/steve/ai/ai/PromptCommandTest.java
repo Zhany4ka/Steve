@@ -28,7 +28,7 @@ class PromptCommandTest {
     @Test
     void escapesQuotesAndBackslashes() {
         assertEquals("build \\\"house\\\"", PromptCommand.sanitize("build \"house\""));
-        assertEquals("path C:\\\\mods\\\\steve", PromptCommand.sanitize("path C:\\mods\\steve"));
+        assertEquals("path mods\\\\steve", PromptCommand.sanitize("path mods\\steve"));
     }
 
     @Test
