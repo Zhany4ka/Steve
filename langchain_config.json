@@ -1,27 +1,31 @@
 {
-  "agent_type": "ReAct",
-  "llm_provider": "openai",
-  "model_name": "gpt-3.5-turbo",
+  "_note": "Design reference only. This file is not loaded by the mod; runtime settings are in config/steve-common.toml (see docs/CONFIGURATION.md).",
+  "agent_type": "plan-and-execute",
+  "llm_provider": "groq",
+  "model_name": "llama-3.1-8b-instant",
   "temperature": 0.7,
-  "max_tokens": 2000,
+  "max_tokens": 8000,
   "chain_config": {
     "verbose": false,
     "return_intermediate_steps": true,
-    "max_iterations": 10
+    "max_iterations": 1,
+    "note": "One LLM planning request per command; there is no automatic replanning loop."
   },
   "memory": {
     "type": "conversational_buffer_window",
     "max_token_limit": 4096,
+    "note": "ConversationalMemory and VectorStore exist in the agent package and are tested, but are not wired into the active planner.",
     "vector_store": {
-      "enabled": true,
+      "enabled": false,
       "dimensions": 384,
-      "similarity_threshold": 0.7
+      "similarity_threshold": 0.7,
+      "note": "Lexical feature-hashed embeddings (unigrams and bigrams), not neural embeddings."
     }
   },
   "tools": [
     {
       "name": "build",
-      "description": "Build structures in Minecraft",
+      "description": "Build procedural or NBT-template structures in Minecraft",
       "return_direct": false
     },
     {
@@ -38,12 +42,21 @@
       "name": "pathfind",
       "description": "Navigate to specific locations",
       "return_direct": false
+    },
+    {
+      "name": "place",
+      "description": "Place a single block at a position",
+      "return_direct": false
+    },
+    {
+      "name": "follow",
+      "description": "Follow a named or nearest player",
+      "return_direct": false
     }
   ],
   "prompt_template": {
-    "system": "You are an autonomous AI agent controlling a Minecraft character named {steve_name}. Use the ReAct framework to reason about tasks and select appropriate actions.",
-    "human": "{input}\n\nCurrent position: {position}\nRecent memories: {memory}",
+    "system": "You are an autonomous AI agent controlling a Minecraft character named {steve_name}. Respond with one JSON plan using only the documented actions.",
+    "human": "{input}\n\nCurrent position: {position}\nNearby world summary: {memory}",
     "variables": ["steve_name", "input", "position", "memory"]
   }
 }
-
