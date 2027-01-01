@@ -27,7 +27,8 @@
     temperature = 0.7
 
 [behavior]
-    # Ticks between action checks (20 ticks = 1 second)
+    # Minimum ticks between starting queued tasks (20 ticks = 1 second).
+    # Only delays when the previous task finished in fewer ticks than this value.
     actionTickDelay = 20
 
     # Allow Steves to respond in chat

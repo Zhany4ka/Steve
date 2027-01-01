@@ -57,7 +57,7 @@ public class SteveConfig {
         builder.comment("Steve Behavior Configuration").push("behavior");
         
         ACTION_TICK_DELAY = builder
-            .comment("Ticks between action checks (20 ticks = 1 second)")
+            .comment("Minimum ticks between starting queued tasks (20 ticks = 1 second). Long-running tasks are followed immediately.")
             .defineInRange("actionTickDelay", 20, 1, 100);
         
         ENABLE_CHAT_RESPONSES = builder

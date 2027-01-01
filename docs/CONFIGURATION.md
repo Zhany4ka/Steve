@@ -21,7 +21,7 @@ All AI providers share **one** key field: `[openai] apiKey`. Pick the provider i
 | `[openai]` | `model` | `"gpt-4-turbo-preview"` | OpenAI chat model. |
 | `[openai]` | `maxTokens` | `8000` | 100–65536. Used as `max_tokens` for OpenAI/Groq and `maxOutputTokens` for Gemini. |
 | `[openai]` | `temperature` | `0.7` | 0.0–2.0. Shared by all three providers. |
-| `[behavior]` | `actionTickDelay` | `20` | 1–100 ticks. Delay before the next queued task starts after the previous one finishes (20 ticks = 1 second). |
+| `[behavior]` | `actionTickDelay` | `20` | 1–100 ticks. Minimum ticks between starting queued tasks (20 ticks = 1 second). It only delays when the previous task finished in fewer ticks than this value; a long-running action is followed immediately by the next queued task. |
 | `[behavior]` | `enableChatResponses` | `true` | Sends short status lines ("Okay!", "Problem: …") to the GUI message pane. |
 | `[behavior]` | `maxActiveSteves` | `10` | 1–50. Maximum simultaneously active Steve agents. |
 
