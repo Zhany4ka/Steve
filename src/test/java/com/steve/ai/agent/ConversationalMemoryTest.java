@@ -1,0 +1,106 @@
+package com.steve.ai.agent;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ConversationalMemoryTest {
+
+    @Test
+    void rejectsNonPositiveTokenBudget() {
+        assertThrows(IllegalArgumentException.class, () -> new ConversationalMemory(0));
+        assertThrows(IllegalArgumentException.class, () -> new ConversationalMemory(-10));
+        assertEquals(64, new ConversationalMemory(64).getMaxTokens());
+    }
+
+    @Test
+    void rejectsNullMessages() {
+        ConversationalMemory memory = new ConversationalMemory(256);
+        assertThrows(IllegalArgumentException.class, () -> memory.addUserMessage(null));
+        assertThrows(IllegalArgumentException.class, () -> memory.addAssistantMessage(null));
+    }
+
+    @Test
+    void recordsUserAndAssistantMessagesInOrder() {
+        ConversationalMemory memory = new ConversationalMemory(256);
+        memory.addUserMessage("mine iron");
+        memory.addAssistantMessage("on it");
+        List<ConversationalMemory.ChatMessage> recent = memory.getRecentMessages(10);
+        assertEquals(2, recent.size());
+        assertEquals("user", recent.get(0).role);
+        assertEquals("mine iron", recent.get(0).content);
+        assertEquals("assistant", recent.get(1).role);
+        assertEquals("on it", recent.get(1).content);
+        assertTrue(recent.get(0).timestamp <= recent.get(1).timestamp);
+    }
+
+    @Test
+    void recentMessagesAreLimitedToNewestEntries() {
+        ConversationalMemory memory = new ConversationalMemory(1024);
+        memory.addUserMessage("first");
+        memory.addUserMessage("second");
+        memory.addUserMessage("third");
+        List<ConversationalMemory.ChatMessage> recent = memory.getRecentMessages(2);
+        assertEquals(List.of("second", "third"), recent.stream().map(m -> m.content).toList());
+    }
+
+    @Test
+    void nonPositiveRecentCountReturnsEmpty() {
+        ConversationalMemory memory = new ConversationalMemory(256);
+        memory.addUserMessage("first");
+        assertTrue(memory.getRecentMessages(0).isEmpty());
+        assertTrue(memory.getRecentMessages(-3).isEmpty());
+    }
+
+    @Test
+    void countLargerThanHistoryReturnsAllMessages() {
+        ConversationalMemory memory = new ConversationalMemory(256);
+        memory.addUserMessage("only");
+        assertEquals(1, memory.getRecentMessages(100).size());
+    }
+
+    @Test
+    void recentMessagesAreImmutableSnapshots() {
+        ConversationalMemory memory = new ConversationalMemory(256);
+        memory.addUserMessage("first");
+        List<ConversationalMemory.ChatMessage> snapshot = memory.getRecentMessages(5);
+        memory.addUserMessage("second");
+        assertEquals(1, snapshot.size());
+        assertThrows(UnsupportedOperationException.class, () -> snapshot.add(null));
+    }
+
+    @Test
+    void formatMessagesUsesRolePrefixPerLine() {
+        ConversationalMemory memory = new ConversationalMemory(256);
+        assertEquals("", memory.formatMessages());
+        memory.addUserMessage("mine iron");
+        memory.addAssistantMessage("ok");
+        assertEquals("user: mine iron\nassistant: ok\n", memory.formatMessages());
+    }
+
+    @Test
+    void clearRemovesConversationMessages() {
+        ConversationalMemory memory = new ConversationalMemory(256);
+        memory.addUserMessage("mine iron");
+        memory.clear();
+        assertTrue(memory.getRecentMessages(10).isEmpty());
+        assertEquals("", memory.formatMessages());
+    }
+
+    @Test
+    void searchReturnsOnlyRelatedMessages() {
+        ConversationalMemory memory = new ConversationalMemory(1024);
+        memory.addUserMessage("mine iron ore in the cave");
+        memory.addAssistantMessage("I will build a wooden house");
+        List<VectorStore.EmbeddingEntry> results = memory.searchRelevantMemories("mine iron ore", 5);
+        assertEquals(1, results.size());
+        assertEquals("user", results.get(0).metadata.get("role"));
+        assertEquals("mine iron ore in the cave", results.get(0).text);
+        assertTrue(memory.searchRelevantMemories("   ", 5).isEmpty());
+        assertTrue(memory.searchRelevantMemories("iron", 0).isEmpty());
+    }
+}
