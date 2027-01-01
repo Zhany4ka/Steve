@@ -128,6 +128,7 @@ public class ConversationalMemory {
 
     public void clear() {
         messages.clear();
+        vectorStore.clear();
         trimmedMessageCount = 0;
     }
 

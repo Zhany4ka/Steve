@@ -185,4 +185,15 @@ class ConversationalMemoryTest {
         assertEquals(0, memory.getTrimmedMessageCount());
         assertEquals(0, memory.getEstimatedTokenCount());
     }
+
+    @Test
+    void clearAlsoRemovesVectorMemories() {
+        ConversationalMemory memory = new ConversationalMemory(1024);
+        memory.addUserMessage("mine iron ore in the cave");
+        assertEquals(1, memory.searchRelevantMemories("mine iron ore", 5).size());
+        memory.clear();
+        assertTrue(memory.searchRelevantMemories("mine iron ore", 5).isEmpty());
+        memory.addUserMessage("mine iron ore in the cave");
+        assertEquals(1, memory.searchRelevantMemories("mine iron ore", 5).size());
+    }
 }
