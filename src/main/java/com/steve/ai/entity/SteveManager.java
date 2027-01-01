@@ -58,8 +58,13 @@ public class SteveManager {
         return null;
     }
 
+    /**
+     * Command and GUI routing match names case-insensitively, so /steve commands
+     * must resolve "bob" to a Steve spawned as "Bob" as well.
+     */
     public SteveEntity getSteve(String name) {
-        return activeSteves.get(name);
+        String activeName = findActiveNameIgnoringCase(name);
+        return activeName != null ? activeSteves.get(activeName) : null;
     }
 
     /**
@@ -80,7 +85,11 @@ public class SteveManager {
     }
 
     public boolean removeSteve(String name) {
-        SteveEntity steve = activeSteves.remove(name);
+        String activeName = findActiveNameIgnoringCase(name);
+        if (activeName == null) {
+            return false;
+        }
+        SteveEntity steve = activeSteves.remove(activeName);
         if (steve != null) {
             stevesByUUID.remove(steve.getUUID());
             steve.discard();            return true;
