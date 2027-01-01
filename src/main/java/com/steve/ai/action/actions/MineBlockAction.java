@@ -72,7 +72,7 @@ public class MineBlockAction extends BaseAction {
             return;
         }
         
-        net.minecraft.world.entity.player.Player nearestPlayer = findNearestPlayer();
+        net.minecraft.world.entity.player.Player nearestPlayer = ActionUtils.findNearestPlayer(steve);
         if (nearestPlayer != null) {
             net.minecraft.world.phys.Vec3 eyePos = nearestPlayer.getEyePosition(1.0F);
             net.minecraft.world.phys.Vec3 lookVec = nearestPlayer.getLookAngle();
@@ -327,34 +327,6 @@ public class MineBlockAction extends BaseAction {
         );
         steve.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, pickaxe);
         SteveMod.LOGGER.info("Steve '{}' equipped iron pickaxe for mining", steve.getSteveName());
-    }
-
-    /**
-     * Find the nearest player to determine mining direction
-     */
-    private net.minecraft.world.entity.player.Player findNearestPlayer() {
-        java.util.List<? extends net.minecraft.world.entity.player.Player> players = steve.level().players();
-        
-        if (players.isEmpty()) {
-            return null;
-        }
-        
-        net.minecraft.world.entity.player.Player nearest = null;
-        double nearestDistance = Double.MAX_VALUE;
-        
-        for (net.minecraft.world.entity.player.Player player : players) {
-            if (!player.isAlive() || player.isRemoved() || player.isSpectator()) {
-                continue;
-            }
-            
-            double distance = steve.distanceTo(player);
-            if (distance < nearestDistance) {
-                nearestDistance = distance;
-                nearest = player;
-            }
-        }
-        
-        return nearest;
     }
 
 }
