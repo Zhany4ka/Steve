@@ -1,24 +1,37 @@
+[ai]
+    # AI provider to use: "groq" (default, fast and free tier), "openai" or "gemini".
+    # Unknown values fall back to "groq" with a warning.
+    provider = "groq"
+
+    # Groq chat model (OpenAI-compatible API).
+    groqModel = "llama-3.1-8b-instant"
+
+    # Gemini model used by the generateContent endpoint.
+    geminiModel = "gemini-2.5-flash"
+
 [openai]
-    # Your OpenAI API key
-    # Get your API key from: https://platform.openai.com/api-keys
-    apiKey = "your-openai-api-key-here"
-    
-    # Using GPT-3.5-turbo (much cheaper than GPT-4 for testing)
+    # One key serves all three providers: OpenAI, Groq and Gemini.
+    # Get an OpenAI key from https://platform.openai.com/api-keys
+    # Get a Groq key from https://console.groq.com/keys
+    # Get a Gemini key from https://aistudio.google.com/app/apikey
+    # Leave empty or keep the placeholder to disable AI requests.
+    apiKey = "your-api-key-here"
+
+    # OpenAI model to use (default: gpt-4-turbo-preview)
     model = "gpt-3.5-turbo"
-    
-    # Maximum tokens per API request
+
+    # Maximum tokens per API request (100..65536)
     maxTokens = 1000
-    
-    # Temperature (0.0-2.0, lower is more deterministic)
+
+    # Temperature for AI responses (0.0..2.0, lower is more deterministic)
     temperature = 0.7
 
 [behavior]
     # Ticks between action checks (20 ticks = 1 second)
     actionTickDelay = 20
-    
+
     # Allow Steves to respond in chat
     enableChatResponses = true
-    
+
     # Maximum number of Steves that can be active simultaneously
     maxActiveSteves = 10
-

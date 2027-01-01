@@ -5,6 +5,8 @@ import net.minecraftforge.common.ForgeConfigSpec;
 public class SteveConfig {
     public static final ForgeConfigSpec SPEC;
     public static final ForgeConfigSpec.ConfigValue<String> AI_PROVIDER;
+    public static final ForgeConfigSpec.ConfigValue<String> GROQ_MODEL;
+    public static final ForgeConfigSpec.ConfigValue<String> GEMINI_MODEL;
     public static final ForgeConfigSpec.ConfigValue<String> OPENAI_API_KEY;
     public static final ForgeConfigSpec.ConfigValue<String> OPENAI_MODEL;
     public static final ForgeConfigSpec.IntValue MAX_TOKENS;
@@ -21,6 +23,14 @@ public class SteveConfig {
         AI_PROVIDER = builder
             .comment("AI provider to use: 'groq' (FASTEST, FREE), 'openai', or 'gemini'")
             .define("provider", "groq");
+
+        GROQ_MODEL = builder
+            .comment("Groq chat model (OpenAI-compatible API)")
+            .define("groqModel", "llama-3.1-8b-instant");
+
+        GEMINI_MODEL = builder
+            .comment("Gemini model used by the generateContent endpoint")
+            .define("geminiModel", "gemini-2.5-flash");
         
         builder.pop();
 
@@ -63,4 +73,3 @@ public class SteveConfig {
         SPEC = builder.build();
     }
 }
-
