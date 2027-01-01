@@ -58,13 +58,18 @@ public class SteveMod {
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {
-        for (String warning : ConfigDiagnostics.check(
-                SteveConfig.AI_PROVIDER.get(),
-                SteveConfig.OPENAI_API_KEY.get(),
-                SteveConfig.OPENAI_MODEL.get(),
-                SteveConfig.GROQ_MODEL.get(),
-                SteveConfig.GEMINI_MODEL.get())) {
-            LOGGER.warn("AI configuration: {}", warning);
+        try {
+            for (String warning : ConfigDiagnostics.check(
+                    SteveConfig.AI_PROVIDER.get(),
+                    SteveConfig.OPENAI_API_KEY.get(),
+                    SteveConfig.OPENAI_MODEL.get(),
+                    SteveConfig.GROQ_MODEL.get(),
+                    SteveConfig.GEMINI_MODEL.get())) {
+                LOGGER.warn("AI configuration: {}", warning);
+            }
+        } catch (RuntimeException e) {
+            // Diagnostics must never prevent the mod from reaching common setup.
+            LOGGER.warn("Could not validate AI configuration at startup ({})", e.getClass().getSimpleName());
         }
     }
 
