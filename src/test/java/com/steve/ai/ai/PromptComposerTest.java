@@ -33,6 +33,19 @@ class PromptComposerTest {
     }
 
     @Test
+    void systemPromptStatesPerStructureDefaultsWithoutContradiction() {
+        String prompt = PromptComposer.buildSystemPrompt();
+        assertTrue(prompt.contains("house and modern 9x6x9"));
+        assertTrue(prompt.contains("castle 14x10x14"));
+        assertTrue(prompt.contains("tower 6x6x16"));
+        assertTrue(prompt.contains("barn 12x8x14"));
+        assertTrue(prompt.contains("wall 12x6x1"));
+        assertTrue(prompt.contains("platform 9x1x9"));
+        assertTrue(prompt.contains("box 5x5x5"));
+        assertFalse(prompt.contains("house/castle/tower/barn/modern default to 9x6x9"));
+    }
+
+    @Test
     void everyPromptExampleIsValidJsonAndPassesTheTaskValidator() {
         String prompt = PromptComposer.buildSystemPrompt();
         String[] lines = prompt.split("\\R");

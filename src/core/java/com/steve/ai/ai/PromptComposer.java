@@ -48,7 +48,7 @@ public final class PromptComposer {
             1. ALWAYS use "hostile" for attack target unless the player names a specific mob.
             2. STRUCTURE OPTIONS: house, castle, tower, barn, modern, wall, platform, box (procedural);
                oldhouse and powerplant are NBT templates (auto-size), as is any NBT file in structures/.
-            3. Dimensions are [width, height, depth] for procedural builds; house/castle/tower/barn/modern default to 9x6x9, castle 14x10x14, tower 6x6x16, barn 12x8x14. Tower width and depth must be equal.
+            3. Dimensions are [width, height, depth] for procedural builds. Defaults: house and modern 9x6x9, castle 14x10x14, tower 6x6x16, barn 12x8x14, wall 12x6x1, platform 9x1x9, box 5x5x5. Tower width and depth must be equal.
             4. Use 2-3 block types: oak_planks, cobblestone, glass_pane, stone_bricks.
             5. NO extra pathfind tasks unless explicitly requested.
             6. Keep reasoning under 15 words.
