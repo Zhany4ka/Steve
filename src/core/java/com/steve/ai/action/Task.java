@@ -1,14 +1,28 @@
 package com.steve.ai.action;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * One executable step produced by the planning model.
+ *
+ * <p>Instances are immutable: the parameter map is copied on construction so
+ * callers cannot mutate a queued task behind the executor's back.</p>
+ */
 public class Task {
     private final String action;
     private final Map<String, Object> parameters;
 
     public Task(String action, Map<String, Object> parameters) {
+        if (action == null || action.isBlank()) {
+            throw new IllegalArgumentException("action must not be null or blank");
+        }
+        if (parameters == null) {
+            throw new IllegalArgumentException("parameters must not be null");
+        }
         this.action = action;
-        this.parameters = parameters;
+        this.parameters = Collections.unmodifiableMap(new LinkedHashMap<>(parameters));
     }
 
     public String getAction() {
@@ -55,4 +69,3 @@ public class Task {
         return "Task{action='" + action + "', parameters=" + parameters + "}";
     }
 }
-
