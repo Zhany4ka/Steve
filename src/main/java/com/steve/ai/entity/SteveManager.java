@@ -25,8 +25,8 @@ public class SteveManager {
             return null;
         }
         
-        if (activeSteves.containsKey(name)) {
-            SteveMod.LOGGER.warn("Steve name '{}' already exists", name);
+        if (findActiveNameIgnoringCase(name) != null) {
+            SteveMod.LOGGER.warn("A Steve with this name already exists (names are case-insensitive)");
             return null;
         }        int maxSteves = SteveConfig.MAX_ACTIVE_STEVES.get();        if (activeSteves.size() >= maxSteves) {
             SteveMod.LOGGER.warn("Max Steve limit reached: {}", maxSteves);
@@ -60,6 +60,19 @@ public class SteveManager {
 
     public SteveEntity getSteve(String name) {
         return activeSteves.get(name);
+    }
+
+    /**
+     * Command routing matches names case-insensitively, so "Bob" and "bob" must not
+     * be registered as two different agents.
+     */
+    private String findActiveNameIgnoringCase(String name) {
+        for (String activeName : activeSteves.keySet()) {
+            if (activeName.equalsIgnoreCase(name)) {
+                return activeName;
+            }
+        }
+        return null;
     }
 
     public SteveEntity getSteve(UUID uuid) {
