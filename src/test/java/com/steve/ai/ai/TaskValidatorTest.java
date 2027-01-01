@@ -118,6 +118,17 @@ class TaskValidatorTest {
     }
 
     @Test
+    void buildRejectsUnsafeOrMalformedStructureNames() {
+        assertFalse(valid("build", Map.of("structure", "../secret")));
+        assertFalse(valid("build", Map.of("structure", "house!")));
+        assertFalse(valid("build", Map.of("structure", "house/../../x")));
+        assertFalse(valid("build", Map.of("structure", "C:house")));
+        assertFalse(valid("build", Map.of("structure", "house\\secret")));
+        assertTrue(valid("build", Map.of("structure", "OldHouse")));
+        assertTrue(valid("build", Map.of("structure", " old   house ")));
+    }
+
+    @Test
     void buildAcceptsMissingOptionalMaterialListAndDimensions() {
         // BuildStructureAction has defaults for both, so their absence is not a schema error.
         assertTrue(valid("build", Map.of("structure", "house")));
@@ -150,6 +161,7 @@ class TaskValidatorTest {
     void towerRequiresSquareFootprint() {
         assertTrue(valid("build", Map.of("structure", "tower", "dimensions", List.of(6, 16, 6))));
         assertFalse(valid("build", Map.of("structure", "tower", "dimensions", List.of(6, 16, 8))));
+        assertFalse(valid("build", Map.of("structure", " Tower ", "dimensions", List.of(6, 16, 8))));
     }
 
     @Test

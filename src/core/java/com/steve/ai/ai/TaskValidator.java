@@ -124,7 +124,18 @@ public final class TaskValidator {
     }
 
     private static void validateBuild(Task task, List<String> problems) {
-        requireText(task, "structure", problems);
+        String normalizedStructure = "";
+        Object structureValue = task.getParameter("structure");
+        if (!(structureValue instanceof CharSequence text) || text.toString().isBlank()) {
+            problems.add("structure is missing or blank");
+        } else if (text.length() > MAX_TEXT_LENGTH) {
+            problems.add("structure is too long");
+        } else {
+            normalizedStructure = StructureNameRules.normalize(text.toString());
+            if (!StructureNameRules.isValid(normalizedStructure)) {
+                problems.add("structure name is invalid");
+            }
+        }
 
         Object blocks = task.getParameter("blocks");
         if (blocks != null) {
@@ -170,7 +181,7 @@ public final class TaskValidator {
                 problems.add("build volume is too large (max " + MAX_BUILD_VOLUME + " blocks)");
             }
             // A tower is square; reject a plan the generator would silently reshape.
-            if ("tower".equalsIgnoreCase(task.getStringParameter("structure", "")) && width.intValue() != depth.intValue()) {
+            if ("tower".equals(normalizedStructure) && width.intValue() != depth.intValue()) {
                 problems.add("tower requires equal width and depth");
             }
         }
