@@ -119,6 +119,8 @@ cd Steve
 
 Output JAR is in `build/libs/`.
 
+On macOS or Linux, run `./run_steve.sh` to launch the Forge development client with Java 17. The launcher uses `JAVA_HOME` when set and can find Java 17 on `PATH`.
+
 ## Usage Examples
 
 Once you've got Steves spawned, just press K and start talking:

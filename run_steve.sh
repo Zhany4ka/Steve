@@ -1,29 +1,27 @@
 #!/bin/bash
 
-# Steve AI Mod - Launch Script
-# This script sets up Java and runs Minecraft with the mod
-
+# Launch the Forge development client with Java 17.
+set -e
 cd "$(dirname "$0")"
 
-echo "🎮 Steve AI Mod - Launcher"
-echo "================================"
-echo ""
+if [[ -z ${JAVA_HOME:-} && -x "$PWD/jdk-17.0.2.jdk/Contents/Home/bin/java" ]]; then
+    export JAVA_HOME="$PWD/jdk-17.0.2.jdk/Contents/Home"
+fi
 
-# Set up Java
-export JAVA_HOME="$PWD/jdk-17.0.2.jdk/Contents/Home"
-export PATH="$JAVA_HOME/bin:$PATH"
+if [[ -n ${JAVA_HOME:-} ]]; then
+    java_command="$JAVA_HOME/bin/java"
+else
+    java_command=java
+fi
 
-echo "✅ Java 17 ready"
-echo "✅ OpenAI API key configured (GPT-3.5)"
-echo ""
-echo "Starting Minecraft..."
-echo "⏳ First launch will download assets (~1-2 minutes)"
-echo ""
+if ! java_version=$("$java_command" -version 2>&1); then
+    printf '%s\n' 'Java was not found. Set JAVA_HOME or add Java 17 to PATH.' >&2
+    exit 1
+fi
+if ! [[ "$java_version" =~ version\ \"17([.\-]|\") ]]; then
+    printf '%s\n' 'Steve requires Java 17. Set JAVA_HOME to a Java 17 installation.' >&2
+    exit 1
+fi
 
-# Run Minecraft
-./gradlew runClient --no-daemon
-
-echo ""
-echo "================================"
-echo "Minecraft closed. Thanks for testing!"
-
+printf '%s\n' 'Starting the Forge development client. The first run may download assets.'
+exec bash ./gradlew runClient --no-daemon "$@"
