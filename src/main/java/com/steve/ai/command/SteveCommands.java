@@ -13,7 +13,21 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
 public class SteveCommands {
+
+    /**
+     * Planning performs blocking HTTP requests. One daemon worker serializes
+     * commands across Steves; spawning a thread per command allowed unbounded
+     * growth and concurrent mutation of the same Steve's executor state.
+     */
+    private static final ExecutorService COMMAND_EXECUTOR = Executors.newSingleThreadExecutor(task -> {
+        Thread thread = new Thread(task, "steve-ai-command");
+        thread.setDaemon(true);
+        return thread;
+    });
     
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("steve")
@@ -128,9 +142,14 @@ public class SteveCommands {
             // Disabled command feedback message
             // source.sendSuccess(() -> Component.literal("Instructing " + name + ": " + command), true);
             
-            new Thread(() -> {
-                steve.getActionExecutor().processNaturalLanguageCommand(command);
-            }).start();
+            String steveName = steve.getSteveName();
+            COMMAND_EXECUTOR.execute(() -> {
+                try {
+                    steve.getActionExecutor().processNaturalLanguageCommand(command);
+                } catch (RuntimeException e) {
+                    SteveMod.LOGGER.error("Failed to process command for Steve '{}'", steveName, e);
+                }
+            });
             
             return 1;
         } else {
