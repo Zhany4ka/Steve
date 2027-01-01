@@ -1,6 +1,7 @@
 package com.steve.ai;
 
 import com.mojang.logging.LogUtils;
+import com.steve.ai.ai.ConfigDiagnostics;
 import com.steve.ai.command.SteveCommands;
 import com.steve.ai.config.SteveConfig;
 import com.steve.ai.entity.SteveEntity;
@@ -56,7 +57,16 @@ public class SteveMod {
         steveManager = new SteveManager();
     }
 
-    private void commonSetup(final FMLCommonSetupEvent event) {    }
+    private void commonSetup(final FMLCommonSetupEvent event) {
+        for (String warning : ConfigDiagnostics.check(
+                SteveConfig.AI_PROVIDER.get(),
+                SteveConfig.OPENAI_API_KEY.get(),
+                SteveConfig.OPENAI_MODEL.get(),
+                SteveConfig.GROQ_MODEL.get(),
+                SteveConfig.GEMINI_MODEL.get())) {
+            LOGGER.warn("AI configuration: {}", warning);
+        }
+    }
 
     private void entityAttributes(EntityAttributeCreationEvent event) {
         event.put(STEVE_ENTITY.get(), SteveEntity.createAttributes().build());
@@ -69,4 +79,3 @@ public class SteveMod {
         return steveManager;
     }
 }
-
