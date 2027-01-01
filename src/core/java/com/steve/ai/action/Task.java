@@ -63,6 +63,70 @@ public class Task {
         return defaultValue;
     }
 
+    public long getLongParameter(String key, long defaultValue) {
+        Object value = parameters.get(key);
+        if (value instanceof Number number) {
+            return number.longValue();
+        }
+        if (value instanceof CharSequence text) {
+            try {
+                return new java.math.BigDecimal(text.toString().trim()).longValueExact();
+            } catch (NumberFormatException | ArithmeticException ignored) {
+                return defaultValue;
+            }
+        }
+        return defaultValue;
+    }
+
+    public double getDoubleParameter(String key, double defaultValue) {
+        Object value = parameters.get(key);
+        double parsed;
+        if (value instanceof Number number) {
+            parsed = number.doubleValue();
+        } else if (value instanceof CharSequence text) {
+            try {
+                parsed = Double.parseDouble(text.toString().trim());
+            } catch (NumberFormatException ignored) {
+                return defaultValue;
+            }
+        } else {
+            return defaultValue;
+        }
+        // JSON cannot carry NaN or infinity, so a non-finite value signals bad model output.
+        return Double.isFinite(parsed) ? parsed : defaultValue;
+    }
+
+    public boolean getBooleanParameter(String key, boolean defaultValue) {
+        Object value = parameters.get(key);
+        if (value instanceof Boolean flag) {
+            return flag;
+        }
+        if (value instanceof CharSequence text) {
+            String normalized = text.toString().trim();
+            if (normalized.equalsIgnoreCase("true")) {
+                return true;
+            }
+            if (normalized.equalsIgnoreCase("false")) {
+                return false;
+            }
+        }
+        return defaultValue;
+    }
+
+    public java.util.List<String> getStringListParameter(String key, java.util.List<String> defaultValue) {
+        Object value = parameters.get(key);
+        if (!(value instanceof Iterable<?> items)) {
+            return defaultValue;
+        }
+        java.util.List<String> result = new java.util.ArrayList<>();
+        for (Object item : items) {
+            if (item != null) {
+                result.add(item.toString());
+            }
+        }
+        return result;
+    }
+
     public boolean hasParameters(String... keys) {
         for (String key : keys) {
             if (!parameters.containsKey(key)) {

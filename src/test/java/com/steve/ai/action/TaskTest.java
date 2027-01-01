@@ -80,6 +80,50 @@ class TaskTest {
     }
 
     @Test
+    void typedAccessorsHandleNumbersAndQuotedNumbers() {
+        Task task = new Task("pathfind", Map.of(
+            "x", 1.9,
+            "y", "2.5",
+            "z", "not-a-number",
+            "big", 5_000_000_000L,
+            "nested", Map.of("a", 1)
+        ));
+        assertEquals(1, task.getIntParameter("x", 0));
+        assertEquals(2.5, task.getDoubleParameter("y", 0.0));
+        assertEquals(-1.0, task.getDoubleParameter("z", -1.0));
+        assertEquals(5_000_000_000L, task.getLongParameter("big", 0L));
+        assertEquals(-1L, task.getLongParameter("nested", -1L));
+    }
+
+    @Test
+    void doubleAccessorRejectsNonFiniteValues() {
+        Task task = new Task("pathfind", Map.of("x", "NaN", "y", "Infinity"));
+        assertEquals(7.0, task.getDoubleParameter("x", 7.0));
+        assertEquals(7.0, task.getDoubleParameter("y", 7.0));
+    }
+
+    @Test
+    void booleanAccessorAcceptsBooleansAndQuotedFlags() {
+        Task task = new Task("flag", Map.of("a", true, "b", " TRUE ", "c", "false", "d", "yes"));
+        assertTrue(task.getBooleanParameter("a", false));
+        assertTrue(task.getBooleanParameter("b", false));
+        assertTrue(!task.getBooleanParameter("c", true));
+        assertTrue(task.getBooleanParameter("d", true));
+        assertTrue(task.getBooleanParameter("missing", true));
+    }
+
+    @Test
+    void stringListAccessorReturnsCopyAndSkipsNullElements() {
+        java.util.List<Object> raw = new java.util.ArrayList<>();
+        raw.add("oak_planks");
+        raw.add(null);
+        raw.add("cobblestone");
+        Task task = new Task("build", Map.of("blocks", raw, "other", "not-a-list"));
+        assertEquals(java.util.List.of("oak_planks", "cobblestone"), task.getStringListParameter("blocks", java.util.List.of()));
+        assertEquals(java.util.List.of("fallback"), task.getStringListParameter("other", java.util.List.of("fallback")));
+    }
+
+    @Test
     void hasParametersRequiresEveryKey() {
         Task task = new Task("pathfind", Map.of("x", 1, "y", 2, "z", 3));
         assertTrue(task.hasParameters("x", "y", "z"));
