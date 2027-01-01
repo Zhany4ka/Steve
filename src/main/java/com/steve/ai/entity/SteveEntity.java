@@ -1,6 +1,7 @@
 package com.steve.ai.entity;
 
 import com.steve.ai.action.ActionExecutor;
+import com.steve.ai.ai.SteveNameRules;
 import com.steve.ai.memory.SteveMemory;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -72,9 +73,15 @@ public class SteveEntity extends PathfinderMob {
     }
 
     public void setSteveName(String name) {
-        this.steveName = name;
-        this.entityData.set(STEVE_NAME, name);
-        this.setCustomName(Component.literal(name));
+        String safeName = name;
+        if (!SteveNameRules.isValid(safeName)) {
+            // Names from old saves or direct API callers may predate validation.
+            com.steve.ai.SteveMod.LOGGER.warn("Invalid Steve name was replaced with 'Steve'");
+            safeName = "Steve";
+        }
+        this.steveName = safeName;
+        this.entityData.set(STEVE_NAME, safeName);
+        this.setCustomName(Component.literal(safeName));
     }
 
     public String getSteveName() {
@@ -190,4 +197,3 @@ public class SteveEntity extends PathfinderMob {
         return super.causeFallDamage(distance, damageMultiplier, source);
     }
 }
-
