@@ -6,10 +6,16 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -207,5 +213,68 @@ class VectorStoreTest {
         for (float value : results.get(0).embedding) {
             assertTrue(Float.isFinite(value));
         }
+    }
+
+    @Test
+    void equalScoresKeepInsertionOrder() {
+        VectorStore store = new VectorStore(64);
+        String first = store.addText("mine iron ore", Map.of());
+        String second = store.addText("mine iron ore", Map.of());
+        String third = store.addText("mine iron ore", Map.of());
+        List<String> ids = store.similaritySearch("mine iron ore", 3).stream().map(e -> e.id).toList();
+        assertEquals(List.of(first, second, third), ids);
+    }
+
+    @Test
+    void entriesCanBeLookedUpRemovedAndCleared() {
+        VectorStore store = new VectorStore(32);
+        String id = store.addText("mine iron", Map.of("k", "v"));
+        assertFalse(store.isEmpty());
+        assertEquals(1, store.size());
+        assertNotNull(store.get(id));
+        assertEquals("mine iron", store.get(id).text);
+        assertNull(store.get("missing"));
+        assertNull(store.get(null));
+
+        assertTrue(store.remove(id));
+        assertFalse(store.remove(id));
+        assertTrue(store.isEmpty());
+        assertEquals(0, store.size());
+
+        String second = store.addText("mine coal", Map.of());
+        store.clear();
+        assertEquals(0, store.size());
+        assertNull(store.get(second));
+        assertTrue(store.similaritySearch("mine coal", 3).isEmpty());
+    }
+
+    @Test
+    void concurrentAddsAndSearchesAreSafe() throws Exception {
+        VectorStore store = new VectorStore(64);
+        int threads = 6;
+        int perThread = 100;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        try {
+            for (int thread = 0; thread < threads; thread++) {
+                final int worker = thread;
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    for (int item = 0; item < perThread; item++) {
+                        store.addText("mine iron ore worker " + worker + " item " + item, Map.of("worker", worker));
+                        store.similaritySearch("mine iron ore", 3);
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> future : futures) {
+                future.get(20, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(threads * perThread, store.size());
     }
 }

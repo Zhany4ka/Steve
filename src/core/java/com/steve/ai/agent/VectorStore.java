@@ -3,7 +3,6 @@ package com.steve.ai.agent;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +32,8 @@ public class VectorStore {
                 "dimensions must be between " + MIN_DIMENSIONS + " and " + MAX_DIMENSIONS);
         }
         this.dimensions = dimensions;
-        this.store = new HashMap<>();
+        // Insertion order gives a stable tie-break for equally similar entries.
+        this.store = new LinkedHashMap<>();
     }
 
     public int getDimensions() {
@@ -46,7 +46,7 @@ public class VectorStore {
      * @param text text to index, must not be null
      * @param metadata metadata copied into an unmodifiable map; null means empty
      */
-    public String addText(String text, Map<String, Object> metadata) {
+    public synchronized String addText(String text, Map<String, Object> metadata) {
         if (text == null) {
             throw new IllegalArgumentException("text must not be null");
         }
@@ -62,7 +62,7 @@ public class VectorStore {
      * Null, blank, stop-word-only queries and non-positive {@code k} return an
      * empty list.
      */
-    public List<EmbeddingEntry> similaritySearch(String query, int k) {
+    public synchronized List<EmbeddingEntry> similaritySearch(String query, int k) {
         if (k <= 0 || query == null || query.isBlank() || store.isEmpty()) {
             return List.of();
         }
@@ -89,6 +89,26 @@ public class VectorStore {
             results.add(candidate.entry);
         }
         return results;
+    }
+
+    public synchronized int size() {
+        return store.size();
+    }
+
+    public synchronized boolean isEmpty() {
+        return store.isEmpty();
+    }
+
+    public synchronized EmbeddingEntry get(String id) {
+        return id == null ? null : store.get(id);
+    }
+
+    public synchronized boolean remove(String id) {
+        return id != null && store.remove(id) != null;
+    }
+
+    public synchronized void clear() {
+        store.clear();
     }
 
     private float[] generateEmbedding(String text) {
