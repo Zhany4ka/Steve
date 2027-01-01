@@ -43,7 +43,6 @@ public class BuildStructureAction extends BaseAction {
     private boolean isCollaborative;
     private static final int MAX_TICKS = 120000;
     private static final int BLOCKS_PER_TICK = 1;
-    private static final double BUILD_SPEED_MULTIPLIER = 1.5;
 
     public BuildStructureAction(SteveEntity steve, Task task) {
         super(steve, task);
@@ -246,7 +245,11 @@ public class BuildStructureAction extends BaseAction {
 
     @Override
     public String getDescription() {
-        return "Build " + structureType + " (" + currentBlockIndex + "/" + (buildPlan != null ? buildPlan.size() : 0) + ")";
+        int placed = collaborativeBuild != null ? collaborativeBuild.getBlocksPlaced() : currentBlockIndex;
+        int total = collaborativeBuild != null
+            ? collaborativeBuild.getTotalBlocks()
+            : (buildPlan != null ? buildPlan.size() : 0);
+        return "Build " + structureType + " (" + placed + "/" + total + ")";
     }
 
     private static List<Block> parseMaterials(List<String> names) {
@@ -331,117 +334,6 @@ public class BuildStructureAction extends BaseAction {
         }
         
         return blockState.isSolid();
-    }
-    
-    /**
-     * Find a suitable building site with flat, clear ground
-     * Searches for an area that is:
-     * - Relatively flat (max 2 block height difference)
-     * - Clear of obstructions (trees, rocks, etc.)
-     * - Has enough vertical space for the structure
-     */
-    private BlockPos findSuitableBuildingSite(BlockPos startPos, int width, int height, int depth) {
-        int maxSearchRadius = 10;
-        int searchStep = 3; // Small steps to stay nearby
-        
-        if (isAreaSuitable(startPos, width, height, depth)) {
-            return startPos;
-        }        // Search in expanding circles
-        for (int radius = searchStep; radius < maxSearchRadius; radius += searchStep) {
-            for (int angle = 0; angle < 360; angle += 45) { // Check every 45 degrees
-                double radians = Math.toRadians(angle);
-                int offsetX = (int) (Math.cos(radians) * radius);
-                int offsetZ = (int) (Math.sin(radians) * radius);
-                
-                BlockPos testPos = new BlockPos(
-                    startPos.getX() + offsetX,
-                    startPos.getY(),
-                    startPos.getZ() + offsetZ
-                );
-                
-                BlockPos groundPos = findGroundLevel(testPos);
-                if (groundPos != null && isAreaSuitable(groundPos, width, height, depth)) {
-                    SteveMod.LOGGER.info("Found suitable flat ground at {} ({}m away)", groundPos, radius);
-                    return groundPos;
-                }
-            }
-        }
-        
-        SteveMod.LOGGER.warn("Could not find suitable flat ground within {}m", maxSearchRadius);
-        return null;
-    }
-    
-    /**
-     * Check if an area is suitable for building
-     * - Must be relatively flat (max 2 block height variation)
-     * - Must be clear of obstructions above ground
-     * - Must have solid ground below
-     */
-    private boolean isAreaSuitable(BlockPos startPos, int width, int height, int depth) {
-        // Sample key points in the build area to check terrain
-        int samples = 0;
-        int maxSamples = 9; // Check 9 points (corners + center + midpoints)
-        int unsuitable = 0;
-        
-        BlockPos[] checkPoints = {
-            startPos,                                    // Front-left corner
-            startPos.offset(width - 1, 0, 0),           // Front-right corner
-            startPos.offset(0, 0, depth - 1),           // Back-left corner
-            startPos.offset(width - 1, 0, depth - 1),   // Back-right corner
-            startPos.offset(width / 2, 0, depth / 2),   // Center
-            startPos.offset(width / 2, 0, 0),           // Front-center
-            startPos.offset(width / 2, 0, depth - 1),   // Back-center
-            startPos.offset(0, 0, depth / 2),           // Left-center
-            startPos.offset(width - 1, 0, depth / 2)    // Right-center
-        };
-        
-        int minY = startPos.getY();
-        int maxY = startPos.getY();
-        
-        for (BlockPos checkPos : checkPoints) {
-            samples++;
-            
-            if (!isSolidGround(checkPos.below())) {
-                unsuitable++;
-                continue;
-            }
-            
-            BlockPos actualGround = findGroundLevel(checkPos);
-            if (actualGround != null) {
-                minY = Math.min(minY, actualGround.getY());
-                maxY = Math.max(maxY, actualGround.getY());
-            }
-            
-            for (int y = 1; y <= Math.min(height, 3); y++) {
-                BlockPos abovePos = checkPos.above(y);
-                var blockState = steve.level().getBlockState(abovePos);
-                
-                if (!blockState.isAir()) {
-                    Block block = blockState.getBlock();
-                    if (block != Blocks.GRASS && block != Blocks.TALL_GRASS && 
-                        block != Blocks.FERN && block != Blocks.DEAD_BUSH &&
-                        block != Blocks.DANDELION && block != Blocks.POPPY) {
-                        unsuitable++;
-                        break;
-                    }
-                }
-            }
-        }
-        
-        int heightVariation = maxY - minY;
-        if (heightVariation > 2) {
-            SteveMod.LOGGER.debug("Area at {} too uneven ({}m height difference)", startPos, heightVariation);
-            return false;
-        }
-        
-        // Area is suitable if less than 30% of samples are problematic
-        boolean suitable = unsuitable < (maxSamples * 0.3);
-        
-        if (!suitable) {
-            SteveMod.LOGGER.debug("Area at {} has too many obstructions ({}/{})", startPos, unsuitable, samples);
-        }
-        
-        return suitable;
     }
     
     /**
