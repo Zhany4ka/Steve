@@ -3,6 +3,8 @@ package com.steve.ai.action.actions;
 import com.steve.ai.action.ActionResult;
 import com.steve.ai.action.Task;
 import com.steve.ai.entity.SteveEntity;
+import com.steve.ai.util.CombatMath;
+import com.steve.ai.util.CombatTargetRules;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Monster;
@@ -77,20 +79,15 @@ public class CombatAction extends BaseAction {
             ticksStuck++;
             
             if (ticksStuck > 40 && distance > ATTACK_RANGE) {
-                // Teleport 4 blocks closer to target
-                double dx = target.getX() - steve.getX();
-                double dz = target.getZ() - steve.getZ();
-                double dist = Math.sqrt(dx*dx + dz*dz);
-                double moveAmount = Math.min(4.0, dist - ATTACK_RANGE);
-                
-                steve.teleportTo(
-                    steve.getX() + (dx/dist) * moveAmount,
-                    steve.getY(),
-                    steve.getZ() + (dz/dist) * moveAmount
-                );
+                // Teleport up to 4 blocks closer, without ever dividing by zero.
+                CombatMath.Step step = CombatMath.teleportStep(
+                    target.getX(), target.getZ(), steve.getX(), steve.getZ(), ATTACK_RANGE, 4.0);
+                if (step.isMoving()) {
+                    steve.teleportTo(steve.getX() + step.dx(), steve.getY(), steve.getZ() + step.dz());
+                    com.steve.ai.SteveMod.LOGGER.info("Steve '{}' was stuck, teleported closer to target",
+                        steve.getSteveName());
+                }
                 ticksStuck = 0;
-                com.steve.ai.SteveMod.LOGGER.info("Steve '{}' was stuck, teleported closer to target", 
-                    steve.getSteveName());
             }
         } else {
             ticksStuck = 0;
@@ -159,16 +156,6 @@ public class CombatAction extends BaseAction {
             return false;
         }
         
-        String targetLower = targetType.toLowerCase();
-        
-        // Match ANY hostile mob
-        if (targetLower.contains("mob") || targetLower.contains("hostile") || 
-            targetLower.contains("monster") || targetLower.equals("any")) {
-            return entity instanceof Monster;
-        }
-        
-        // Match specific entity type
-        String entityTypeName = entity.getType().toString().toLowerCase();
-        return entityTypeName.contains(targetLower);
+        return CombatTargetRules.matches(targetType, entity instanceof Monster, entity.getType().toString());
     }
 }
