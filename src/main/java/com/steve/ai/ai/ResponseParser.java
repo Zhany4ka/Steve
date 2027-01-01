@@ -3,6 +3,7 @@ package com.steve.ai.ai;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.steve.ai.SteveMod;
 import com.steve.ai.action.Task;
@@ -20,12 +21,9 @@ public class ResponseParser {
         }
 
         try {
-            String jsonString = extractJSON(response);
-            
-            JsonObject json = JsonParser.parseString(jsonString).getAsJsonObject();
-            
-            String reasoning = json.has("reasoning") ? json.get("reasoning").getAsString() : "";
-            String plan = json.has("plan") ? json.get("plan").getAsString() : "";
+            JsonObject json = parseObject(extractJSON(response));
+            String reasoning = optionalString(json.get("reasoning"));
+            String plan = optionalString(json.get("plan"));
             List<Task> tasks = new ArrayList<>();
             
             if (json.has("tasks") && json.get("tasks").isJsonArray()) {
@@ -41,8 +39,6 @@ public class ResponseParser {
                     }
                 }
             }
-            
-            if (!reasoning.isEmpty()) {            }
             
             return new ParsedResponse(reasoning, plan, tasks);
             
@@ -65,26 +61,40 @@ public class ResponseParser {
             cleaned = cleaned.substring(0, cleaned.length() - 3);
         }
         
-        cleaned = cleaned.trim();
-        
-        // Fix common JSON formatting issues
-        cleaned = cleaned.replaceAll("\\n\\s*", " ");
-        
-        // Fix missing commas between array/object elements (common AI mistake)
-        cleaned = cleaned.replaceAll("}\\s+\\{", "},{");
-        cleaned = cleaned.replaceAll("}\\s+\\[", "},[");
-        cleaned = cleaned.replaceAll("]\\s+\\{", "],{");
-        cleaned = cleaned.replaceAll("]\\s+\\[", "],[");
-        
-        return cleaned;
+        return cleaned.trim();
+    }
+
+    private static JsonObject parseObject(String json) {
+        try {
+            return JsonParser.parseString(json).getAsJsonObject();
+        } catch (JsonParseException error) {
+            // Retry the legacy repairs only for input that cannot already be parsed.
+            String repaired = json.replaceAll("\\n\\s*", " ")
+                .replaceAll("}\\s+\\{", "},{")
+                .replaceAll("}\\s+\\[", "},[")
+                .replaceAll("]\\s+\\{", "],{")
+                .replaceAll("]\\s+\\[", "],[");
+            if (repaired.equals(json)) {
+                throw error;
+            }
+            return JsonParser.parseString(repaired).getAsJsonObject();
+        }
+    }
+
+    private static String optionalString(JsonElement value) {
+        return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
     }
 
     private static Task parseTask(JsonObject taskObj) {
-        if (!taskObj.has("action")) {
+        JsonElement actionValue = taskObj.get("action");
+        if (actionValue == null || !actionValue.isJsonPrimitive() || !actionValue.getAsJsonPrimitive().isString()) {
             return null;
         }
-        
-        String action = taskObj.get("action").getAsString();
+        String action = actionValue.getAsString();
+        if (action.isBlank()) {
+            return null;
+        }
+
         Map<String, Object> parameters = new HashMap<>();
         
         if (taskObj.has("parameters") && taskObj.get("parameters").isJsonObject()) {
