@@ -5,6 +5,7 @@ import com.steve.ai.SteveMod;
 import com.steve.ai.ai.TextWrap;
 import com.steve.ai.ai.SteveNameRules;
 import com.steve.ai.command.AgentCommandRouter;
+import com.steve.ai.command.CommandHistory;
 import com.steve.ai.entity.SteveEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -34,8 +35,7 @@ public class SteveGUI {
     private static boolean isOpen = false;
     private static float slideOffset = PANEL_WIDTH; // Start fully hidden
     private static EditBox inputBox;
-    private static List<String> commandHistory = new ArrayList<>();
-    private static int historyIndex = -1;
+    private static final CommandHistory commandHistory = new CommandHistory();
     
     // Message history and scrolling
     // Agent feedback is appended from the integrated server thread; copy-on-write
@@ -300,28 +300,25 @@ public class SteveGUI {
             if (!command.isEmpty()) {
                 sendCommand(command);
                 inputBox.setValue("");
-                historyIndex = -1;
+                commandHistory.reset();
             }
             return true;
         }
 
         // Arrow up - previous command
-        if (keyCode == 265 && !commandHistory.isEmpty()) { // UP
-            if (historyIndex < commandHistory.size() - 1) {
-                historyIndex++;
-                inputBox.setValue(commandHistory.get(commandHistory.size() - 1 - historyIndex));
+        if (keyCode == 265) { // UP
+            String previous = commandHistory.previous();
+            if (previous != null) {
+                inputBox.setValue(previous);
             }
             return true;
         }
 
         // Arrow down - next command
         if (keyCode == 264) { // DOWN
-            if (historyIndex > 0) {
-                historyIndex--;
-                inputBox.setValue(commandHistory.get(commandHistory.size() - 1 - historyIndex));
-            } else if (historyIndex == 0) {
-                historyIndex = -1;
-                inputBox.setValue("");
+            String next = commandHistory.next();
+            if (next != null) {
+                inputBox.setValue(next);
             }
             return true;
         }
@@ -372,10 +369,7 @@ public class SteveGUI {
     private static void sendCommand(String command) {
         Minecraft mc = Minecraft.getInstance();
         
-        commandHistory.add(command);
-        if (commandHistory.size() > 50) {
-            commandHistory.remove(0);
-        }
+        commandHistory.record(command);
         
         addUserMessage(command);
 
