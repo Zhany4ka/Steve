@@ -1,5 +1,9 @@
 package com.steve.ai.action;
 
+/**
+ * Outcome of an action. A successful outcome never requests replanning; the
+ * two-argument constructor infers replanning from failure.
+ */
 public class ActionResult {
     private final boolean success;
     private final String message;
@@ -11,8 +15,9 @@ public class ActionResult {
 
     public ActionResult(boolean success, String message, boolean requiresReplanning) {
         this.success = success;
-        this.message = message;
-        this.requiresReplanning = requiresReplanning;
+        this.message = message == null ? "" : message;
+        // Replanning is only meaningful for a failed action.
+        this.requiresReplanning = !success && requiresReplanning;
     }
 
     public boolean isSuccess() {
@@ -44,4 +49,3 @@ public class ActionResult {
         return "ActionResult{success=" + success + ", message='" + message + "', requiresReplanning=" + requiresReplanning + "}";
     }
 }
-
