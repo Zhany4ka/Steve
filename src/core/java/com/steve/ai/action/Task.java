@@ -129,7 +129,8 @@ public class Task {
 
     public boolean hasParameters(String... keys) {
         for (String key : keys) {
-            if (!parameters.containsKey(key)) {
+            // A key mapped to null is as unusable as a missing key.
+            if (parameters.get(key) == null) {
                 return false;
             }
         }

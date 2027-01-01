@@ -131,6 +131,17 @@ class TaskTest {
     }
 
     @Test
+    void nullValuedParameterCountsAsMissing() {
+        Map<String, Object> params = new HashMap<>();
+        params.put("x", 1);
+        params.put("y", null);
+        Task task = new Task("pathfind", params);
+        assertTrue(!task.hasParameters("x", "y"));
+        assertEquals(0, task.getIntParameter("y", 0));
+        assertEquals("fallback", task.getStringParameter("y", "fallback"));
+    }
+
+    @Test
     void toStringIncludesActionAndParameters() {
         String text = new Task("attack", Map.of("target", "hostile")).toString();
         assertTrue(text.contains("attack"));
