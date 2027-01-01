@@ -44,7 +44,17 @@ minecraft {
     }
 }
 
-sourceSets.main.resources { srcDir 'src/generated/resources' }
+sourceSets {
+    main {
+        java {
+            // Forge-free classes that can be compiled and tested with plain javac.
+            srcDir 'src/core/java'
+        }
+        resources {
+            srcDir 'src/generated/resources'
+        }
+    }
+}
 
 // Source files contain Unicode UI glyphs; never rely on the platform default encoding.
 tasks.withType(JavaCompile).configureEach {
