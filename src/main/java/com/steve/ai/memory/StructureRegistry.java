@@ -62,7 +62,7 @@ public class StructureRegistry {
     /**
      * Register a newly built structure
      */
-    public static void register(BlockPos pos, int width, int height, int depth, String type) {
+    public static synchronized void register(BlockPos pos, int width, int height, int depth, String type) {
         BuiltStructure structure = new BuiltStructure(pos, width, height, depth, type);
         structures.add(structure);
         SteveMod.LOGGER.info("Registered structure '{}' at {} ({}x{}x{})", type, pos, width, height, depth);
@@ -71,7 +71,7 @@ public class StructureRegistry {
     /**
      * Check if a position would conflict with existing structures
      */
-    public static boolean hasConflict(BlockPos pos, int width, int height, int depth) {
+    public static synchronized boolean hasConflict(BlockPos pos, int width, int height, int depth) {
         for (BuiltStructure structure : structures) {
             if (structure.intersects(pos, width, height, depth)) {
                 return true;
@@ -85,7 +85,7 @@ public class StructureRegistry {
      * Searches in expanding circles around the original position
      * Maintains the same Y level as the original position (already ground-adjusted)
      */
-    public static BlockPos findClearPosition(BlockPos originalPos, int width, int height, int depth) {
+    public static synchronized BlockPos findClearPosition(BlockPos originalPos, int width, int height, int depth) {
         if (!hasConflict(originalPos, width, height, depth)) {
             return originalPos;
         }        int maxSearchRadius = 50; // Max 50 blocks away
@@ -122,14 +122,14 @@ public class StructureRegistry {
     /**
      * Get all registered structures
      */
-    public static List<BuiltStructure> getAllStructures() {
-        return new ArrayList<>(structures);
+    public static synchronized List<BuiltStructure> getAllStructures() {
+        return List.copyOf(structures);
     }
     
     /**
      * Get the closest structure to a position
      */
-    public static BuiltStructure getClosest(BlockPos pos) {
+    public static synchronized BuiltStructure getClosest(BlockPos pos) {
         if (structures.isEmpty()) {
             return null;
         }
@@ -151,13 +151,13 @@ public class StructureRegistry {
     /**
      * Clear all registered structures (useful for cleanup)
      */
-    public static void clear() {
+    public static synchronized void clear() {
         structures.clear();    }
     
     /**
      * Get count of registered structures
      */
-    public static int getCount() {
+    public static synchronized int getCount() {
         return structures.size();
     }
 }
