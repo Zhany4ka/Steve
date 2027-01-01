@@ -16,6 +16,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Side-mounted GUI panel for Steve agent interaction.
@@ -37,7 +38,9 @@ public class SteveGUI {
     private static int historyIndex = -1;
     
     // Message history and scrolling
-    private static List<ChatMessage> messages = new ArrayList<>();
+    // Agent feedback is appended from the integrated server thread; copy-on-write
+    // keeps render iteration safe without blocking the client tick.
+    private static final List<ChatMessage> messages = new CopyOnWriteArrayList<>();
     private static int scrollOffset = 0;
     private static int maxScroll = 0;
     private static final int BACKGROUND_COLOR = 0x15202020; // Ultra transparent (15 = ~8% opacity)
@@ -105,7 +108,7 @@ public class SteveGUI {
      */
     public static void addMessage(String sender, String text, int bubbleColor, boolean isUser) {
         messages.add(new ChatMessage(sender, text, bubbleColor, isUser));
-        if (messages.size() > MAX_MESSAGES) {
+        while (messages.size() > MAX_MESSAGES) {
             messages.remove(0);
         }
         // Auto-scroll to bottom on new message
