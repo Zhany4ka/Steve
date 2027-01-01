@@ -69,29 +69,18 @@ public class TaskPlanner {
         return response;
     }
 
+    /**
+     * Delegates to the Forge-free schema in {@link TaskValidator}.
+     */
     public boolean validateTask(Task task) {
-        String action = task.getAction();
-        
-        return switch (action) {
-            case "pathfind" -> task.hasParameters("x", "y", "z");
-            case "mine" -> task.hasParameters("block", "quantity");
-            case "place" -> task.hasParameters("block", "x", "y", "z");
-            case "craft" -> task.hasParameters("item", "quantity");
-            case "attack" -> task.hasParameters("target");
-            case "follow" -> task.hasParameters("player");
-            case "gather" -> task.hasParameters("resource", "quantity");
-            case "build" -> task.hasParameters("structure", "blocks", "dimensions");
-            default -> {
-                SteveMod.LOGGER.warn("Unknown action type: {}", action);
-                yield false;
-            }
-        };
+        return TaskValidator.isValid(task);
     }
 
+    /**
+     * Returns the valid tasks in their original order. Null input yields an empty list.
+     */
     public List<Task> validateAndFilterTasks(List<Task> tasks) {
-        return tasks.stream()
-            .filter(this::validateTask)
-            .toList();
+        return TaskValidator.filterValid(tasks);
     }
 }
 
