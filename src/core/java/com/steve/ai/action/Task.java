@@ -49,8 +49,16 @@ public class Task {
 
     public int getIntParameter(String key, int defaultValue) {
         Object value = parameters.get(key);
-        if (value instanceof Number) {
-            return ((Number) value).intValue();
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        if (value instanceof CharSequence text) {
+            // Models sometimes quote numeric parameters ("quantity": "8").
+            try {
+                return new java.math.BigDecimal(text.toString().trim()).intValueExact();
+            } catch (NumberFormatException | ArithmeticException ignored) {
+                return defaultValue;
+            }
         }
         return defaultValue;
     }

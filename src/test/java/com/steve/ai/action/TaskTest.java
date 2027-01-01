@@ -66,6 +66,20 @@ class TaskTest {
     }
 
     @Test
+    void intAccessorParsesQuotedNumbersFromTheModel() {
+        Task task = new Task("mine", Map.of("quantity", " 8 ", "fraction", "2.0", "other", "many"));
+        assertEquals(8, task.getIntParameter("quantity", 1));
+        assertEquals(2, task.getIntParameter("fraction", 1));
+        assertEquals(1, task.getIntParameter("other", 1));
+    }
+
+    @Test
+    void intAccessorRejectsOutOfRangeQuotedNumbers() {
+        Task task = new Task("mine", Map.of("quantity", "99999999999999999999"));
+        assertEquals(1, task.getIntParameter("quantity", 1));
+    }
+
+    @Test
     void hasParametersRequiresEveryKey() {
         Task task = new Task("pathfind", Map.of("x", 1, "y", 2, "z", 3));
         assertTrue(task.hasParameters("x", "y", "z"));
