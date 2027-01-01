@@ -10,6 +10,9 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
 
+/**
+ * Per-Steve goal and recent-action memory, persisted in the entity's NBT.
+ */
 public class SteveMemory {
     private final SteveEntity steve;
     private String currentGoal;
@@ -24,41 +27,51 @@ public class SteveMemory {
         this.recentActions = new LinkedList<>();
     }
 
-    public String getCurrentGoal() {
+    public synchronized String getCurrentGoal() {
         return currentGoal;
     }
 
-    public void setCurrentGoal(String goal) {
-        this.currentGoal = goal;
+    public synchronized void setCurrentGoal(String goal) {
+        this.currentGoal = goal == null ? "" : goal;
     }
 
-    public void addAction(String action) {
+    /**
+     * Records a completed action description. Null or blank entries are ignored
+     * so the NBT save can never fail on a null string tag.
+     */
+    public synchronized void addAction(String action) {
+        if (action == null || action.isBlank()) {
+            return;
+        }
         recentActions.addLast(action);
-        if (recentActions.size() > MAX_RECENT_ACTIONS) {
+        while (recentActions.size() > MAX_RECENT_ACTIONS) {
             recentActions.removeFirst();
         }
     }
 
-    public List<String> getRecentActions(int count) {
-        int size = Math.min(count, recentActions.size());
-        List<String> result = new ArrayList<>();
-        
+    /**
+     * Returns up to {@code count} newest actions in chronological order.
+     */
+    public synchronized List<String> getRecentActions(int count) {
+        if (count <= 0 || recentActions.isEmpty()) {
+            return List.of();
+        }
         int startIndex = Math.max(0, recentActions.size() - count);
+        List<String> result = new ArrayList<>(recentActions.size() - startIndex);
         for (int i = startIndex; i < recentActions.size(); i++) {
             result.add(recentActions.get(i));
         }
-        
-        return result;
+        return List.copyOf(result);
     }
 
-    public void clearTaskQueue() {
+    public synchronized void clearTaskQueue() {
         taskQueue.clear();
         currentGoal = "";
     }
 
-    public void saveToNBT(CompoundTag tag) {
+    public synchronized void saveToNBT(CompoundTag tag) {
         tag.putString("CurrentGoal", currentGoal);
-        
+
         ListTag actionsList = new ListTag();
         for (String action : recentActions) {
             actionsList.add(StringTag.valueOf(action));
@@ -66,18 +79,22 @@ public class SteveMemory {
         tag.put("RecentActions", actionsList);
     }
 
-    public void loadFromNBT(CompoundTag tag) {
+    public synchronized void loadFromNBT(CompoundTag tag) {
         if (tag.contains("CurrentGoal")) {
             currentGoal = tag.getString("CurrentGoal");
         }
-        
+
         if (tag.contains("RecentActions")) {
             recentActions.clear();
             ListTag actionsList = tag.getList("RecentActions", 8); // 8 = String type
-            for (int i = 0; i < actionsList.size(); i++) {
-                recentActions.add(actionsList.getString(i));
+            // A hand-edited or older save may hold more entries than the live cap.
+            int start = Math.max(0, actionsList.size() - MAX_RECENT_ACTIONS);
+            for (int i = start; i < actionsList.size(); i++) {
+                String action = actionsList.getString(i);
+                if (!action.isBlank()) {
+                    recentActions.addLast(action);
+                }
             }
         }
     }
 }
-
