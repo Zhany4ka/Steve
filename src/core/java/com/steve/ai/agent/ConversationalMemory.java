@@ -9,9 +9,12 @@ import java.util.Map;
  * lines for relevance search.
  */
 public class ConversationalMemory {
+    private static final int MESSAGE_OVERHEAD_TOKENS = 4;
+
     private final List<ChatMessage> messages;
     private final int maxTokens;
     private final VectorStore vectorStore;
+    private int trimmedMessageCount;
 
     public ConversationalMemory(int maxTokens) {
         if (maxTokens <= 0) {
@@ -44,6 +47,56 @@ public class ConversationalMemory {
             "role", role,
             "timestamp", message.timestamp
         ));
+        trimToBudget();
+    }
+
+    /**
+     * Drops oldest messages until the estimated token count fits the budget.
+     * The newest message is always kept, even if it alone exceeds the budget,
+     * because discarding the current turn loses the user's request.
+     */
+    private void trimToBudget() {
+        int total = getEstimatedTokenCount();
+        while (total > maxTokens && messages.size() > 1) {
+            ChatMessage removed = messages.remove(0);
+            total -= estimateMessageTokens(removed);
+            trimmedMessageCount++;
+        }
+    }
+
+    /**
+     * Rough token estimate: one token per four Unicode code points, with a small
+     * fixed overhead per message for the role and separators.
+     */
+    public static int estimateTokens(String content) {
+        if (content == null || content.isEmpty()) {
+            return 0;
+        }
+        int codePoints = content.codePointCount(0, content.length());
+        return Math.max(1, (codePoints + 3) / 4);
+    }
+
+    private static int estimateMessageTokens(ChatMessage message) {
+        return MESSAGE_OVERHEAD_TOKENS + estimateTokens(message.content);
+    }
+
+    public int getMessageCount() {
+        return messages.size();
+    }
+
+    public int getTrimmedMessageCount() {
+        return trimmedMessageCount;
+    }
+
+    /**
+     * Estimated tokens currently occupied by the retained conversation window.
+     */
+    public int getEstimatedTokenCount() {
+        int total = 0;
+        for (ChatMessage message : messages) {
+            total += estimateMessageTokens(message);
+        }
+        return total;
     }
 
     /**
@@ -75,6 +128,7 @@ public class ConversationalMemory {
 
     public void clear() {
         messages.clear();
+        trimmedMessageCount = 0;
     }
 
     public static class ChatMessage {

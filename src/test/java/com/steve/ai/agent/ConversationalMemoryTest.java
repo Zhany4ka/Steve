@@ -103,4 +103,86 @@ class ConversationalMemoryTest {
         assertTrue(memory.searchRelevantMemories("   ", 5).isEmpty());
         assertTrue(memory.searchRelevantMemories("iron", 0).isEmpty());
     }
+
+    @Test
+    void tokenEstimateIsCodePointBasedAndBounded() {
+        assertEquals(0, ConversationalMemory.estimateTokens(null));
+        assertEquals(0, ConversationalMemory.estimateTokens(""));
+        assertEquals(1, ConversationalMemory.estimateTokens("a"));
+        assertEquals(1, ConversationalMemory.estimateTokens("abcd"));
+        assertEquals(2, ConversationalMemory.estimateTokens("abcde"));
+        assertEquals(1, ConversationalMemory.estimateTokens("\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00"));
+        assertEquals(2, ConversationalMemory.estimateTokens("ééééé"));
+    }
+
+    @Test
+    void oldMessagesAreTrimmedWhenBudgetIsExceeded() {
+        // Each 8-char message costs 4 overhead + 2 tokens = 6 tokens.
+        ConversationalMemory memory = new ConversationalMemory(20);
+        assertEquals(0, memory.getEstimatedTokenCount());
+
+        memory.addUserMessage("msg00001");
+        memory.addAssistantMessage("msg00002");
+        memory.addUserMessage("msg00003");
+        assertEquals(3, memory.getMessageCount());
+        assertEquals(18, memory.getEstimatedTokenCount());
+        assertEquals(0, memory.getTrimmedMessageCount());
+
+        memory.addAssistantMessage("msg00004");
+        assertEquals(3, memory.getMessageCount());
+        assertEquals(18, memory.getEstimatedTokenCount());
+        assertEquals(1, memory.getTrimmedMessageCount());
+        assertEquals(List.of("msg00002", "msg00003", "msg00004"),
+            memory.getRecentMessages(10).stream().map(m -> m.content).toList());
+        assertTrue(memory.getEstimatedTokenCount() <= memory.getMaxTokens());
+
+        memory.addUserMessage("msg00005");
+        assertEquals(2, memory.getTrimmedMessageCount());
+        assertEquals(List.of("msg00003", "msg00004", "msg00005"),
+            memory.getRecentMessages(10).stream().map(m -> m.content).toList());
+    }
+
+    @Test
+    void newestOversizedMessageIsKeptEvenOverBudget() {
+        ConversationalMemory memory = new ConversationalMemory(5);
+        String longMessage = "x".repeat(100);
+        memory.addUserMessage("tiny");
+        memory.addUserMessage(longMessage);
+        assertEquals(1, memory.getMessageCount());
+        assertEquals(longMessage, memory.getRecentMessages(10).get(0).content);
+        assertEquals(1, memory.getTrimmedMessageCount());
+        assertTrue(memory.getEstimatedTokenCount() > memory.getMaxTokens());
+    }
+
+    @Test
+    void formattingOnlyIncludesRetainedMessages() {
+        ConversationalMemory memory = new ConversationalMemory(6);
+        memory.addUserMessage("firstmsg");
+        memory.addUserMessage("secondmg");
+        assertEquals("user: secondmg\n", memory.formatMessages());
+    }
+
+    @Test
+    void trimmedMessagesRemainSearchableInTheVectorIndex() {
+        ConversationalMemory memory = new ConversationalMemory(20);
+        memory.addUserMessage("mine iron ore in the deep cave");
+        memory.addAssistantMessage("ok123456");
+        memory.addUserMessage("followme");
+        assertTrue(memory.getMessageCount() <= 2);
+        assertTrue(memory.getTrimmedMessageCount() >= 1);
+        List<VectorStore.EmbeddingEntry> results = memory.searchRelevantMemories("mine iron ore", 5);
+        assertTrue(results.stream().anyMatch(e -> e.text.equals("mine iron ore in the deep cave")));
+    }
+
+    @Test
+    void clearResetsTrimCounters() {
+        ConversationalMemory memory = new ConversationalMemory(6);
+        memory.addUserMessage("firstmsg");
+        memory.addUserMessage("secondmg");
+        assertEquals(1, memory.getTrimmedMessageCount());
+        memory.clear();
+        assertEquals(0, memory.getMessageCount());
+        assertEquals(0, memory.getTrimmedMessageCount());
+        assertEquals(0, memory.getEstimatedTokenCount());
+    }
 }
