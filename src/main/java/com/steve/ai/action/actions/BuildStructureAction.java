@@ -4,6 +4,7 @@ import com.steve.ai.SteveMod;
 import com.steve.ai.action.ActionResult;
 import com.steve.ai.action.CollaborativeBuildManager;
 import com.steve.ai.action.Task;
+import com.steve.ai.ai.BuildRequest;
 import com.steve.ai.entity.SteveEntity;
 import com.steve.ai.memory.StructureRegistry;
 import com.steve.ai.structure.StructureTemplateLoader;
@@ -49,9 +50,20 @@ public class BuildStructureAction extends BaseAction {
 
     @Override
     protected void onStart() {
-        structureType = task.getStringParameter("structure").toLowerCase();
+        BuildRequest.Result parsedRequest = BuildRequest.from(task);
+        if (!parsedRequest.isSuccess()) {
+            result = ActionResult.failure("Invalid build request: " + parsedRequest.error());
+            return;
+        }
+        BuildRequest.Parsed request = parsedRequest.request();
+        structureType = request.structure();
+        int width = request.width();
+        int height = request.height();
+        int depth = request.depth();
         currentBlockIndex = 0;
         ticksRunning = 0;
+        buildMaterials = parseMaterials(request.blocks());
+
         collaborativeBuild = CollaborativeBuildManager.findActiveBuild(structureType);
         if (collaborativeBuild != null) {
             isCollaborative = true;
@@ -61,51 +73,10 @@ public class BuildStructureAction extends BaseAction {
             SteveMod.LOGGER.info("Steve '{}' JOINING collaborative build of '{}' ({}% complete) - FLYING & INVULNERABLE ENABLED", 
                 steve.getSteveName(), structureType, collaborativeBuild.getProgressPercentage());
             
-            buildMaterials = new ArrayList<>();
-            buildMaterials.add(Blocks.OAK_PLANKS); // Default material
-            buildMaterials.add(Blocks.COBBLESTONE);
-            buildMaterials.add(Blocks.GLASS_PANE);
-            
             return; // Skip structure generation, just join the existing build
         }
         
         isCollaborative = false;
-        
-        buildMaterials = new ArrayList<>();
-        Object blocksParam = task.getParameter("blocks");
-        if (blocksParam instanceof List) {
-            List<?> blocksList = (List<?>) blocksParam;
-            for (Object blockObj : blocksList) {
-                Block block = ActionUtils.parseBlock(blockObj.toString());
-                if (block != Blocks.AIR) {
-                    buildMaterials.add(block);
-                }
-            }
-        }
-        
-        if (buildMaterials.isEmpty()) {
-            String materialName = task.getStringParameter("material", "oak_planks");
-            Block block = ActionUtils.parseBlock(materialName);
-            buildMaterials.add(block != Blocks.AIR ? block : Blocks.OAK_PLANKS);
-        }
-        
-        Object dimensionsParam = task.getParameter("dimensions");
-        int width = 9;  // Increased from 5
-        int height = 6; // Increased from 4
-        int depth = 9;  // Increased from 5
-        
-        if (dimensionsParam instanceof List) {
-            List<?> dims = (List<?>) dimensionsParam;
-            if (dims.size() >= 3) {
-                width = ((Number) dims.get(0)).intValue();
-                height = ((Number) dims.get(1)).intValue();
-                depth = ((Number) dims.get(2)).intValue();
-            }
-        } else {
-            width = task.getIntParameter("width", 5);
-            height = task.getIntParameter("height", 4);
-            depth = task.getIntParameter("depth", 5);
-        }
         
         net.minecraft.world.entity.player.Player nearestPlayer = findNearestPlayer();
         BlockPos groundPos;
@@ -275,6 +246,20 @@ public class BuildStructureAction extends BaseAction {
     @Override
     public String getDescription() {
         return "Build " + structureType + " (" + currentBlockIndex + "/" + (buildPlan != null ? buildPlan.size() : 0) + ")";
+    }
+
+    private static List<Block> parseMaterials(List<String> names) {
+        List<Block> materials = new ArrayList<>();
+        for (String name : names) {
+            Block block = ActionUtils.parseBlock(name);
+            if (block != Blocks.AIR) {
+                materials.add(block);
+            }
+        }
+        if (materials.isEmpty()) {
+            materials.add(Blocks.OAK_PLANKS);
+        }
+        return materials;
     }
 
     private List<BlockPlacement> generateBuildPlan(String type, BlockPos start, int width, int height, int depth) {
