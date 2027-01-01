@@ -25,15 +25,15 @@ public class ConversationalMemory {
         this.vectorStore = new VectorStore(384);
     }
 
-    public int getMaxTokens() {
+    public synchronized int getMaxTokens() {
         return maxTokens;
     }
 
-    public void addUserMessage(String content) {
+    public synchronized void addUserMessage(String content) {
         addMessage("user", content);
     }
 
-    public void addAssistantMessage(String content) {
+    public synchronized void addAssistantMessage(String content) {
         addMessage("assistant", content);
     }
 
@@ -80,18 +80,18 @@ public class ConversationalMemory {
         return MESSAGE_OVERHEAD_TOKENS + estimateTokens(message.content);
     }
 
-    public int getMessageCount() {
+    public synchronized int getMessageCount() {
         return messages.size();
     }
 
-    public int getTrimmedMessageCount() {
+    public synchronized int getTrimmedMessageCount() {
         return trimmedMessageCount;
     }
 
     /**
      * Estimated tokens currently occupied by the retained conversation window.
      */
-    public int getEstimatedTokenCount() {
+    public synchronized int getEstimatedTokenCount() {
         int total = 0;
         for (ChatMessage message : messages) {
             total += estimateMessageTokens(message);
@@ -103,7 +103,7 @@ public class ConversationalMemory {
      * Returns a snapshot of up to {@code count} newest messages. A non-positive
      * count yields an empty list.
      */
-    public List<ChatMessage> getRecentMessages(int count) {
+    public synchronized List<ChatMessage> getRecentMessages(int count) {
         if (count <= 0 || messages.isEmpty()) {
             return List.of();
         }
@@ -111,11 +111,11 @@ public class ConversationalMemory {
         return List.copyOf(messages.subList(start, messages.size()));
     }
 
-    public List<VectorStore.EmbeddingEntry> searchRelevantMemories(String query, int k) {
+    public synchronized List<VectorStore.EmbeddingEntry> searchRelevantMemories(String query, int k) {
         return vectorStore.similaritySearch(query, k);
     }
 
-    public String formatMessages() {
+    public synchronized String formatMessages() {
         StringBuilder formatted = new StringBuilder();
         for (ChatMessage message : messages) {
             formatted.append(message.role)
@@ -126,7 +126,7 @@ public class ConversationalMemory {
         return formatted.toString();
     }
 
-    public void clear() {
+    public synchronized void clear() {
         messages.clear();
         vectorStore.clear();
         trimmedMessageCount = 0;

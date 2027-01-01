@@ -2,7 +2,13 @@ package com.steve.ai.agent;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -195,5 +201,38 @@ class ConversationalMemoryTest {
         assertTrue(memory.searchRelevantMemories("mine iron ore", 5).isEmpty());
         memory.addUserMessage("mine iron ore in the cave");
         assertEquals(1, memory.searchRelevantMemories("mine iron ore", 5).size());
+    }
+
+    @Test
+    void concurrentAddsAndReadsAreSafe() throws Exception {
+        ConversationalMemory memory = new ConversationalMemory(1_000_000);
+        int threads = 4;
+        int perThread = 40;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<?>> futures = new ArrayList<>();
+        try {
+            for (int thread = 0; thread < threads; thread++) {
+                final int worker = thread;
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    for (int i = 0; i < perThread; i++) {
+                        memory.addUserMessage("worker " + worker + " mine iron ore " + i);
+                        memory.getRecentMessages(5);
+                        memory.formatMessages();
+                        memory.searchRelevantMemories("mine iron ore", 3);
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> future : futures) {
+                future.get(20, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(threads * perThread, memory.getMessageCount());
+        assertEquals(0, memory.getTrimmedMessageCount());
     }
 }
