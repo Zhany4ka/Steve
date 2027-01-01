@@ -1,8 +1,6 @@
 package com.steve.ai.ai;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import com.steve.ai.SteveMod;
 import com.steve.ai.config.SteveConfig;
 
@@ -11,126 +9,133 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Optional;
 
 /**
- * Client for Google Gemini API
- * FREE tier: 15 RPM, 1500 RPD
- * Paid: ~10x cheaper than GPT-3.5
- * Using gemini-2.5-flash with high token limit for thinking mode
+ * Client for Google's Gemini generateContent API.
+ *
+ * <p>The API key is sent in the {@code x-goog-api-key} header rather than a
+ * URL query parameter, so it cannot leak through exception messages or request
+ * URLs written to logs. The model comes from configuration, with a validated
+ * bundled default.</p>
  */
 public class GeminiClient {
-    private static final String GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent";
-    
+    private static final String GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
+    private static final String DEFAULT_MODEL = "gemini-2.5-flash";
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(60);
+
     private final HttpClient client;
     private final String apiKey;
+    private final RetryPolicy retryPolicy;
 
     public GeminiClient() {
-        this.apiKey = SteveConfig.OPENAI_API_KEY.get(); // We'll use the same config for now
+        this.apiKey = ApiKeyRules.normalize(SteveConfig.OPENAI_API_KEY.get());
+        this.retryPolicy = RetryPolicy.defaults();
         this.client = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(30))
+            .connectTimeout(CONNECT_TIMEOUT)
             .build();
     }
 
     public String sendRequest(String systemPrompt, String userPrompt) {
-        if (apiKey == null || apiKey.isEmpty()) {
-            SteveMod.LOGGER.error("Gemini API key not configured!");
+        Optional<String> keyProblem = ApiKeyRules.problem(apiKey);
+        if (keyProblem.isPresent()) {
+            SteveMod.LOGGER.error("Gemini: {}", keyProblem.get());
             return null;
         }
 
-        JsonObject requestBody = buildRequestBody(systemPrompt, userPrompt);
-        String urlWithKey = GEMINI_API_URL + "?key=" + apiKey;
-        
+        String model = ModelRules.orDefault(SteveConfig.GEMINI_MODEL.get(), DEFAULT_MODEL);
+        JsonObject requestBody;
+        try {
+            requestBody = ChatRequestFactory.gemini(
+                SteveConfig.TEMPERATURE.get(),
+                SteveConfig.MAX_TOKENS.get(),
+                systemPrompt,
+                userPrompt);
+        } catch (IllegalArgumentException e) {
+            SteveMod.LOGGER.error("Gemini request settings are invalid: {}", e.getMessage());
+            return null;
+        }
+
         HttpRequest request = HttpRequest.newBuilder()
-            .uri(URI.create(urlWithKey))
+            .uri(URI.create(GEMINI_API_BASE + model + ":generateContent"))
             .header("Content-Type", "application/json")
-            .timeout(Duration.ofSeconds(60))
+            .header("x-goog-api-key", apiKey)
+            .timeout(REQUEST_TIMEOUT)
             .POST(HttpRequest.BodyPublishers.ofString(requestBody.toString()))
             .build();
 
+        for (int attempt = 0; attempt < retryPolicy.maxAttempts(); attempt++) {
+            try {
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+                int status = response.statusCode();
+
+                if (status == 200) {
+                    return parseResponseBody(response.body());
+                }
+
+                if (retryPolicy.isRetryableStatus(status) && retryPolicy.hasAttemptsLeft(attempt + 1)) {
+                    long delayMs = retryPolicy.delayMillis(attempt,
+                        response.headers().firstValue("Retry-After").orElse(null));
+                    SteveMod.LOGGER.warn("Gemini API request failed with status {}, retrying in {}ms (attempt {}/{})",
+                        status, delayMs, attempt + 1, retryPolicy.maxAttempts());
+                    if (sleep(delayMs)) {
+                        return null;
+                    }
+                    continue;
+                }
+
+                SteveMod.LOGGER.error("Gemini API request failed: {} ({})",
+                    status, ApiErrorInfo.summarize(response.body(), apiKey));
+                return null;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                SteveMod.LOGGER.error("Gemini request interrupted");
+                return null;
+            } catch (Exception e) {
+                if (retryPolicy.hasAttemptsLeft(attempt + 1)) {
+                    long delayMs = retryPolicy.delayMillis(attempt);
+                    SteveMod.LOGGER.warn("Error communicating with Gemini API ({}), retrying in {}ms (attempt {}/{})",
+                        e.getClass().getSimpleName(), delayMs, attempt + 1, retryPolicy.maxAttempts());
+                    if (sleep(delayMs)) {
+                        return null;
+                    }
+                } else {
+                    SteveMod.LOGGER.error("Error communicating with Gemini API after {} attempts ({})",
+                        retryPolicy.maxAttempts(), e.getClass().getSimpleName());
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * @return true when interrupted (the interrupt flag is restored)
+     */
+    private boolean sleep(long delayMs) {
+        if (delayMs <= 0) {
+            return false;
+        }
         try {
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
-            
-            if (response.statusCode() != 200) {
-                SteveMod.LOGGER.error("Gemini API request failed: {}", response.statusCode());
-                SteveMod.LOGGER.error("Response body: {}", response.body());
-                return null;
-            }
-
-            String responseBody = response.body();
-            if (responseBody == null || responseBody.isEmpty()) {
-                SteveMod.LOGGER.error("Gemini API returned empty response");
-                return null;
-            }
-
-            return parseResponse(responseBody);
-            
-        } catch (Exception e) {
-            SteveMod.LOGGER.error("Error communicating with Gemini API", e);
-            return null;
+            Thread.sleep(delayMs);
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return true;
         }
     }
 
-    private JsonObject buildRequestBody(String systemPrompt, String userPrompt) {
-        JsonObject body = new JsonObject();
-        
-        // Gemini uses "contents" array with "parts"
-        JsonArray contents = new JsonArray();
-        
-        // System instruction (Gemini 1.5+ format)
-        JsonObject systemContent = new JsonObject();
-        systemContent.addProperty("role", "user");
-        JsonArray systemParts = new JsonArray();
-        JsonObject systemPart = new JsonObject();
-        systemPart.addProperty("text", systemPrompt + "\n\n" + userPrompt);
-        systemParts.add(systemPart);
-        systemContent.add("parts", systemParts);
-        contents.add(systemContent);
-        
-        body.add("contents", contents);
-        
-        JsonObject generationConfig = new JsonObject();
-        generationConfig.addProperty("temperature", SteveConfig.TEMPERATURE.get());
-        generationConfig.addProperty("maxOutputTokens", SteveConfig.MAX_TOKENS.get());
-        body.add("generationConfig", generationConfig);
-        
-        return body;
-    }
-
-    private String parseResponse(String responseBody) {
-        try {
-            JsonObject json = JsonParser.parseString(responseBody).getAsJsonObject();
-            
-            // Gemini response format: candidates[0].content.parts[0].text
-            if (json.has("candidates") && json.getAsJsonArray("candidates").size() > 0) {
-                JsonObject firstCandidate = json.getAsJsonArray("candidates").get(0).getAsJsonObject();
-                
-                if (firstCandidate.has("finishReason")) {
-                    String finishReason = firstCandidate.get("finishReason").getAsString();
-                    if ("MAX_TOKENS".equals(finishReason)) {
-                        SteveMod.LOGGER.error("Gemini response was cut off due to MAX_TOKENS limit");
-                    }
-                }
-                
-                if (firstCandidate.has("content")) {
-                    JsonObject content = firstCandidate.getAsJsonObject("content");
-                    if (content.has("parts") && content.getAsJsonArray("parts").size() > 0) {
-                        JsonObject firstPart = content.getAsJsonArray("parts").get(0).getAsJsonObject();
-                        if (firstPart.has("text")) {
-                            return firstPart.get("text").getAsString();
-                        }
-                    } else {
-                        SteveMod.LOGGER.error("Gemini response has no 'parts' in content - response may have been cut off");
-                    }
-                }
-            }
-            
-            SteveMod.LOGGER.error("Unexpected Gemini response format: {}", responseBody);
-            return null;
-            
-        } catch (Exception e) {
-            SteveMod.LOGGER.error("Error parsing Gemini response", e);
+    private String parseResponseBody(String responseBody) {
+        GeminiResponseParser.Result result = GeminiResponseParser.parse(responseBody);
+        if (!result.isSuccess()) {
+            SteveMod.LOGGER.error("Gemini returned an unusable response: {}", result.error());
             return null;
         }
+        if (result.truncated()) {
+            SteveMod.LOGGER.warn("Gemini response was cut off by the token limit (finishReason={})",
+                result.finishReason());
+        }
+        return result.content();
     }
 }
-
