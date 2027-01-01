@@ -25,7 +25,11 @@ public class TaskPlanner {
             WorldKnowledge worldKnowledge = new WorldKnowledge(steve);
             String userPrompt = PromptBuilder.buildUserPrompt(steve, command, worldKnowledge);
             
-            String provider = SteveConfig.AI_PROVIDER.get().toLowerCase();
+            String configuredProvider = SteveConfig.AI_PROVIDER.get();
+            String provider = ProviderRules.normalize(configuredProvider);
+            if (!ProviderRules.isKnown(configuredProvider)) {
+                SteveMod.LOGGER.warn("Unknown AI provider '{}', using {}", configuredProvider, provider);
+            }
             SteveMod.LOGGER.info("Requesting AI plan for Steve '{}' using {}: {}", steve.getSteveName(), provider, command);
             
             String response = getAIResponse(provider, systemPrompt, userPrompt);
@@ -33,16 +37,31 @@ public class TaskPlanner {
             if (response == null) {
                 SteveMod.LOGGER.error("Failed to get AI response for command: {}", command);
                 return null;
-            }            ResponseParser.ParsedResponse parsedResponse = ResponseParser.parseAIResponse(response);
-            
+            }
+
+            ResponseParser.ParsedResponse parsedResponse = ResponseParser.parseAIResponse(response);
+
             if (parsedResponse == null) {
                 SteveMod.LOGGER.error("Failed to parse AI response");
                 return null;
             }
-            
-            SteveMod.LOGGER.info("Plan: {} ({} tasks)", parsedResponse.getPlan(), parsedResponse.getTasks().size());
-            
-            return parsedResponse;
+
+            List<Task> plannedTasks = parsedResponse.getTasks();
+            List<Task> validTasks = validateAndFilterTasks(plannedTasks);
+            int rejected = plannedTasks.size() - validTasks.size();
+            if (rejected > 0) {
+                SteveMod.LOGGER.warn("Dropped {} of {} planned tasks that failed schema validation",
+                    rejected, plannedTasks.size());
+            }
+            if (validTasks.isEmpty() && !plannedTasks.isEmpty()) {
+                // Never report success for a plan whose every step was rejected.
+                SteveMod.LOGGER.error("All {} planned tasks failed validation", plannedTasks.size());
+                return null;
+            }
+
+            SteveMod.LOGGER.info("Plan: {} ({} tasks)", parsedResponse.getPlan(), validTasks.size());
+
+            return new ResponseParser.ParsedResponse(parsedResponse.getReasoning(), parsedResponse.getPlan(), validTasks);
             
         } catch (Exception e) {
             SteveMod.LOGGER.error("Error planning tasks", e);
@@ -56,12 +75,12 @@ public class TaskPlanner {
             case "gemini" -> geminiClient.sendRequest(systemPrompt, userPrompt);
             case "openai" -> openAIClient.sendRequest(systemPrompt, userPrompt);
             default -> {
-                SteveMod.LOGGER.warn("Unknown AI provider '{}', using Groq", provider);
+                // ProviderRules.normalize guarantees this is the default provider.
                 yield groqClient.sendRequest(systemPrompt, userPrompt);
             }
         };
         
-        if (response == null && !provider.equals("groq")) {
+        if (response == null && ProviderRules.shouldFallBackToDefault(provider)) {
             SteveMod.LOGGER.warn("{} failed, trying Groq as fallback", provider);
             response = groqClient.sendRequest(systemPrompt, userPrompt);
         }
@@ -83,4 +102,3 @@ public class TaskPlanner {
         return TaskValidator.filterValid(tasks);
     }
 }
-
