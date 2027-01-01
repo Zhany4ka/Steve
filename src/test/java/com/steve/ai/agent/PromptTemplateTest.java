@@ -101,4 +101,41 @@ class PromptTemplateTest {
         assertEquals("path=$1\\servers\\name",
             template.format(Map.of("path", "$1\\servers\\name")));
     }
+
+    @Test
+    void validateReportsMissingVariablesInDeclarationOrder() {
+        PromptTemplate template = new PromptTemplate("{a} {b} {c}", "a", "b", "c");
+        Map<String, Object> values = new HashMap<>();
+        values.put("c", "3");
+        values.put("a", null);
+        assertEquals(List.of("a", "b"), template.validate(values));
+        assertTrue(template.validate(Map.of("a", 1, "b", 2, "c", 3, "extra", 4)).isEmpty());
+        assertEquals(List.of("a", "b", "c"), template.validate(null));
+        assertTrue(new PromptTemplate("plain").validate(null).isEmpty());
+    }
+
+    @Test
+    void formatStrictRequiresEveryDeclaredVariable() {
+        PromptTemplate template = new PromptTemplate("{a} and {b}", "a", "b");
+        assertEquals("1 and 2", template.formatStrict(Map.of("a", 1, "b", 2)));
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+            () -> template.formatStrict(Map.of("a", 1)));
+        assertTrue(error.getMessage().contains("b"));
+        assertThrows(IllegalArgumentException.class, () -> template.formatStrict(null));
+    }
+
+    @Test
+    void strictModeIgnoresUndeclaredPlaceholders() {
+        PromptTemplate template = new PromptTemplate("{a} {not_declared}", "a");
+        assertEquals("x {not_declared}", template.formatStrict(Map.of("a", "x")));
+    }
+
+    @Test
+    void strictErrorsDoNotEchoSuppliedValues() {
+        PromptTemplate template = new PromptTemplate("{a} {b}", "a", "b");
+        String secret = "private-value-12345";
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+            () -> template.formatStrict(Map.of("a", secret)));
+        assertTrue(!error.getMessage().contains(secret));
+    }
 }

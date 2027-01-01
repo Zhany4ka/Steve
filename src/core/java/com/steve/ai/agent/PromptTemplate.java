@@ -59,6 +59,29 @@ public class PromptTemplate {
     }
 
     /**
+     * Strict formatting: every declared variable must have a non-null value.
+     *
+     * @throws IllegalArgumentException when a declared variable is missing
+     */
+    public String formatStrict(Map<String, Object> values) {
+        return render(values, true);
+    }
+
+    /**
+     * Returns declared variables that are absent or mapped to null, in declaration order.
+     */
+    public List<String> validate(Map<String, Object> values) {
+        Map<String, Object> safeValues = values == null ? Map.of() : values;
+        List<String> missing = new ArrayList<>();
+        for (String variable : inputVariables) {
+            if (safeValues.get(variable) == null) {
+                missing.add(variable);
+            }
+        }
+        return List.copyOf(missing);
+    }
+
+    /**
      * Single-pass rendering. Each placeholder is resolved against the original
      * template, so a value that happens to contain another placeholder ({@code {b}})
      * is inserted literally instead of being substituted again.
