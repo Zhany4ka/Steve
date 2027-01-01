@@ -5,7 +5,10 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Utility class for procedural structure generation.
@@ -24,17 +27,42 @@ public class StructureGenerators {
     }
 
     public static List<BlockPlacement> generate(String structureType, BlockPos start, int width, int height, int depth, List<Block> materials) {
-        return switch (structureType.toLowerCase()) {
-            case "house", "home" -> buildAdvancedHouse(start, width, height, depth, materials);
-            case "castle", "catle", "fort" -> buildCastle(start, width, height, depth, materials);
-            case "tower" -> buildAdvancedTower(start, width, height, materials);
-            case "wall" -> buildWall(start, width, height, materials);
-            case "platform" -> buildPlatform(start, width, depth, materials);
-            case "barn", "shed" -> buildBarn(start, width, height, depth, materials);
-            case "modern", "modern_house" -> buildModernHouse(start, width, height, depth, materials);
-            case "box", "cube" -> buildBox(start, width, height, depth, materials);
-            default -> buildAdvancedHouse(start, Math.max(5, width), Math.max(4, height), Math.max(5, depth), materials);
+        if (start == null) {
+            return List.of();
+        }
+        String type = structureType == null ? "" : structureType.toLowerCase(Locale.ROOT);
+        List<Block> safeMaterials = materials == null ? List.of() : materials;
+        int safeWidth = Math.max(1, width);
+        int safeHeight = Math.max(1, height);
+        int safeDepth = Math.max(1, depth);
+
+        List<BlockPlacement> blocks = switch (type) {
+            case "house", "home" -> buildAdvancedHouse(start, safeWidth, safeHeight, safeDepth, safeMaterials);
+            case "castle", "catle", "fort" -> buildCastle(start, safeWidth, safeHeight, safeDepth, safeMaterials);
+            case "tower" -> buildAdvancedTower(start, safeWidth, safeHeight, safeMaterials);
+            case "wall" -> buildWall(start, safeWidth, safeHeight, safeMaterials);
+            case "platform" -> buildPlatform(start, safeWidth, safeDepth, safeMaterials);
+            case "barn", "shed" -> buildBarn(start, safeWidth, safeHeight, safeDepth, safeMaterials);
+            case "modern", "modern_house" -> buildModernHouse(start, safeWidth, safeHeight, safeDepth, safeMaterials);
+            case "box", "cube" -> buildBox(start, safeWidth, safeHeight, safeDepth, safeMaterials);
+            default -> buildAdvancedHouse(start, Math.max(5, safeWidth), Math.max(4, safeHeight),
+                Math.max(5, safeDepth), safeMaterials);
         };
+        // Generators add overlapping windows, towers and crenellations at the same
+        // coordinate; a plan must place every position at most once.
+        return deduplicate(blocks);
+    }
+
+    private static List<BlockPlacement> deduplicate(List<BlockPlacement> plan) {
+        Map<BlockPos, Block> unique = new LinkedHashMap<>();
+        for (BlockPlacement placement : plan) {
+            unique.put(placement.pos, placement.block);
+        }
+        List<BlockPlacement> result = new ArrayList<>(unique.size());
+        for (Map.Entry<BlockPos, Block> entry : unique.entrySet()) {
+            result.add(new BlockPlacement(entry.getKey(), entry.getValue()));
+        }
+        return result;
     }
 
     private static Block getMaterial(List<Block> materials, int index) {
