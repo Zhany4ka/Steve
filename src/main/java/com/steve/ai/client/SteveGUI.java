@@ -134,8 +134,9 @@ public class SteveGUI {
 
     @SubscribeEvent
     public static void onRenderOverlay(RenderGuiOverlayEvent.Post event) {
-        if (event.getOverlay().id().toString().contains("hotbar")) {
-            return; // Don't render over hotbar
+        if (!event.getOverlay().id().toString().equals("minecraft:hotbar")) {
+            // Post fires for every active overlay; draw the panel exactly once per frame.
+            return;
         }
 
         Minecraft mc = Minecraft.getInstance();
@@ -278,6 +279,7 @@ public class SteveGUI {
             panelX + PANEL_PADDING, screenHeight - 15, 0xFF555555);
         
         RenderSystem.disableBlend();
+        RenderSystem.defaultBlendFunc();
     }
 
     public static boolean handleKeyPress(int keyCode, int scanCode, int modifiers) {
