@@ -17,7 +17,6 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Side-mounted GUI panel for Steve agent interaction.
@@ -39,8 +38,8 @@ public class SteveGUI {
     
     // Message history and scrolling
     // Agent feedback is appended from the integrated server thread; copy-on-write
-    // keeps render iteration safe without blocking the client tick.
-    private static final List<ChatMessage> messages = new CopyOnWriteArrayList<>();
+    // snapshots keep render iteration safe while new lines arrive.
+    private static final ChatLog<ChatMessage> messages = new ChatLog<>(MAX_MESSAGES);
     private static int scrollOffset = 0;
     private static int maxScroll = 0;
     private static final int BACKGROUND_COLOR = 0x15202020; // Ultra transparent (15 = ~8% opacity)
@@ -108,9 +107,6 @@ public class SteveGUI {
      */
     public static void addMessage(String sender, String text, int bubbleColor, boolean isUser) {
         messages.add(new ChatMessage(sender, text, bubbleColor, isUser));
-        while (messages.size() > MAX_MESSAGES) {
-            messages.remove(0);
-        }
         // Auto-scroll to bottom on new message
         scrollOffset = 0;
     }
@@ -188,9 +184,10 @@ public class SteveGUI {
         int maxBubbleWidth = PANEL_WIDTH - (PANEL_PADDING * 3);
         int textAreaWidth = maxBubbleWidth - 10;
         int lineHeight = mc.font.lineHeight + 1;
+        List<ChatMessage> messageSnapshot = messages.snapshot();
         int totalMessageHeight = 0;
-        List<List<String>> wrappedMessages = new ArrayList<>(messages.size());
-        for (ChatMessage msg : messages) {
+        List<List<String>> wrappedMessages = new ArrayList<>(messageSnapshot.size());
+        for (ChatMessage msg : messageSnapshot) {
             List<String> lines = TextWrap.wrap(msg.text, textAreaWidth, mc.font::width, MAX_LINES_PER_MESSAGE);
             wrappedMessages.add(lines);
             int bubbleHeight = lines.size() * lineHeight + 10; // bubble padding
@@ -205,7 +202,7 @@ public class SteveGUI {
         // Clip rendering to message area
         graphics.enableScissor(panelX, messageAreaTop, screenWidth, messageAreaBottom);
         
-        if (messages.isEmpty()) {
+        if (messageSnapshot.isEmpty()) {
             graphics.drawString(mc.font, "§7No messages yet...", 
                 panelX + PANEL_PADDING, yPos, 0xFF666666);
             graphics.drawString(mc.font, "§7Type a command below!", 
@@ -213,8 +210,8 @@ public class SteveGUI {
         } else {
             int currentY = messageAreaBottom - 5; // Start from bottom
             
-            for (int i = messages.size() - 1; i >= 0; i--) {
-                ChatMessage msg = messages.get(i);
+            for (int i = messageSnapshot.size() - 1; i >= 0; i--) {
+                ChatMessage msg = messageSnapshot.get(i);
                 List<String> lines = wrappedMessages.get(i);
 
                 int textWidth = 0;
