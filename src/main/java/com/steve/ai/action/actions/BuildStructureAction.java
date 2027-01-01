@@ -7,11 +7,10 @@ import com.steve.ai.action.Task;
 import com.steve.ai.entity.SteveEntity;
 import com.steve.ai.memory.StructureRegistry;
 import com.steve.ai.structure.StructureTemplateLoader;
+import com.steve.ai.util.ActionUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -77,7 +76,7 @@ public class BuildStructureAction extends BaseAction {
         if (blocksParam instanceof List) {
             List<?> blocksList = (List<?>) blocksParam;
             for (Object blockObj : blocksList) {
-                Block block = parseBlock(blockObj.toString());
+                Block block = ActionUtils.parseBlock(blockObj.toString());
                 if (block != Blocks.AIR) {
                     buildMaterials.add(block);
                 }
@@ -86,7 +85,7 @@ public class BuildStructureAction extends BaseAction {
         
         if (buildMaterials.isEmpty()) {
             String materialName = task.getStringParameter("material", "oak_planks");
-            Block block = parseBlock(materialName);
+            Block block = ActionUtils.parseBlock(materialName);
             buildMaterials.add(block != Blocks.AIR ? block : Blocks.OAK_PLANKS);
         }
         
@@ -670,16 +669,6 @@ public class BuildStructureAction extends BaseAction {
         return blocks;
     }
 
-    private Block parseBlock(String blockName) {
-        blockName = blockName.toLowerCase().replace(" ", "_");
-        if (!blockName.contains(":")) {
-            blockName = "minecraft:" + blockName;
-        }
-        ResourceLocation resourceLocation = new ResourceLocation(blockName);
-        Block block = BuiltInRegistries.BLOCK.get(resourceLocation);
-        return block != null ? block : Blocks.AIR;
-    }
-    
     /**
      * Find the actual ground level from a starting position
      * Scans downward to find solid ground, or upward if underground
@@ -898,4 +887,3 @@ public class BuildStructureAction extends BaseAction {
     }
     
 }
-

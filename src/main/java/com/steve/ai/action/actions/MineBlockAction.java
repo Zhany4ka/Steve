@@ -4,12 +4,11 @@ import com.steve.ai.SteveMod;
 import com.steve.ai.action.ActionResult;
 import com.steve.ai.action.Task;
 import com.steve.ai.entity.SteveEntity;
+import com.steve.ai.util.ActionUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
@@ -66,7 +65,7 @@ public class MineBlockAction extends BaseAction {
         ticksSinceLastTorch = 0;
         ticksSinceLastMine = 0;
         
-        targetBlock = parseBlock(blockName);
+        targetBlock = ActionUtils.parseBlock(blockName);
         
         if (targetBlock == null || targetBlock == Blocks.AIR) {
             result = ActionResult.failure("Invalid block type: " + blockName);
@@ -358,30 +357,4 @@ public class MineBlockAction extends BaseAction {
         return nearest;
     }
 
-    private Block parseBlock(String blockName) {
-        blockName = blockName.toLowerCase().replace(" ", "_");
-        
-        Map<String, String> resourceToOre = new HashMap<>() {{
-            put("iron", "iron_ore");
-            put("diamond", "diamond_ore");
-            put("coal", "coal_ore");
-            put("gold", "gold_ore");
-            put("copper", "copper_ore");
-            put("redstone", "redstone_ore");
-            put("lapis", "lapis_ore");
-            put("emerald", "emerald_ore");
-        }};
-        
-        if (resourceToOre.containsKey(blockName)) {
-            blockName = resourceToOre.get(blockName);
-        }
-        
-        if (!blockName.contains(":")) {
-            blockName = "minecraft:" + blockName;
-        }
-        
-        ResourceLocation resourceLocation = new ResourceLocation(blockName);
-        return BuiltInRegistries.BLOCK.get(resourceLocation);
-    }
 }
-

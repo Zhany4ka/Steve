@@ -3,9 +3,8 @@ package com.steve.ai.action.actions;
 import com.steve.ai.action.ActionResult;
 import com.steve.ai.action.Task;
 import com.steve.ai.entity.SteveEntity;
+import com.steve.ai.util.ActionUtils;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -30,7 +29,7 @@ public class PlaceBlockAction extends BaseAction {
         targetPos = new BlockPos(x, y, z);
         ticksRunning = 0;
         
-        blockToPlace = parseBlock(blockName);
+        blockToPlace = ActionUtils.parseBlock(blockName);
         
         if (blockToPlace == null || blockToPlace == Blocks.AIR) {
             result = ActionResult.failure("Invalid block type: " + blockName);
@@ -72,14 +71,4 @@ public class PlaceBlockAction extends BaseAction {
     public String getDescription() {
         return "Place " + blockToPlace.getName().getString() + " at " + targetPos;
     }
-
-    private Block parseBlock(String blockName) {
-        blockName = blockName.toLowerCase().replace(" ", "_");
-        if (!blockName.contains(":")) {
-            blockName = "minecraft:" + blockName;
-        }
-        ResourceLocation resourceLocation = new ResourceLocation(blockName);
-        return BuiltInRegistries.BLOCK.get(resourceLocation);
-    }
 }
-
