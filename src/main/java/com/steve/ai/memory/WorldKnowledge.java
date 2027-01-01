@@ -76,7 +76,7 @@ public class WorldKnowledge {
     }
 
     public String getBiomeName() {
-        return biomeName;
+        return biomeName == null || biomeName.isBlank() ? "unknown" : biomeName;
     }
 
     public String getNearbyBlocksSummary() {
@@ -106,11 +106,11 @@ public class WorldKnowledge {
     }
 
     public Map<Block, Integer> getNearbyBlocks() {
-        return nearbyBlocks;
+        return nearbyBlocks == null ? Map.of() : Collections.unmodifiableMap(nearbyBlocks);
     }
 
     public List<Entity> getNearbyEntities() {
-        return nearbyEntities;
+        return nearbyEntities == null ? List.of() : List.copyOf(nearbyEntities);
     }
 
     public String getNearbyPlayerNames() {
