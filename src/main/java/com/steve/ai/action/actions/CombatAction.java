@@ -20,6 +20,7 @@ public class CombatAction extends BaseAction {
     private double lastX, lastZ;
     private static final int MAX_TICKS = 600;
     private static final double ATTACK_RANGE = 3.5;
+    private static final int ATTACK_INTERVAL_TICKS = 7; // Roughly three hits per second
 
     public CombatAction(SteveEntity steve, Task task) {
         super(steve, task);
@@ -96,11 +97,10 @@ public class CombatAction extends BaseAction {
         lastZ = currentZ;
         
         if (distance <= ATTACK_RANGE) {
-            steve.doHurtTarget(target);
             steve.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
             
-            // Attack 3 times per second (every 6-7 ticks)
-            if (ticksRunning % 7 == 0) {
+            // Deal damage only on the attack interval; swinging every tick is just the animation.
+            if (ticksRunning % ATTACK_INTERVAL_TICKS == 0) {
                 steve.doHurtTarget(target);
             }
         }
