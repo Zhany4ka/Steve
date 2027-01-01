@@ -1,44 +1,85 @@
 package com.steve.ai.agent;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-// TODO: Will be implemented later - dynamic prompt templating system
-// Currently prompts are hardcoded in PromptBuilder using text blocks
-// This provides placeholder infrastructure for variable prompt templates
+/**
+ * Immutable prompt template with named {@code {variable}} placeholders.
+ *
+ * <p>Only identifier-shaped placeholders are treated as variables, so JSON
+ * examples such as {@code {"reasoning": "..."}} inside a prompt are not
+ * mistaken for template fields.</p>
+ */
 public class PromptTemplate {
+    private static final Pattern VARIABLE = Pattern.compile("\\{([A-Za-z_][A-Za-z0-9_]*)}");
+    private static final Pattern IDENTIFIER = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
+
     private final String template;
-    private final String[] inputVariables;
-    
+    private final List<String> inputVariables;
+
     public PromptTemplate(String template, String... inputVariables) {
-        this.template = template;
-        this.inputVariables = inputVariables;
-    }
-    
-    public String format(Map<String, Object> values) {
-        String result = template;
-        
+        if (template == null) {
+            throw new IllegalArgumentException("template must not be null");
+        }
+        if (inputVariables == null) {
+            throw new IllegalArgumentException("inputVariables must not be null");
+        }
+        Set<String> variables = new LinkedHashSet<>();
         for (String variable : inputVariables) {
-            Object value = values.get(variable);
+            if (variable == null || !IDENTIFIER.matcher(variable).matches()) {
+                throw new IllegalArgumentException("variable names must be identifiers");
+            }
+            variables.add(variable);
+        }
+        this.template = template;
+        this.inputVariables = List.copyOf(variables);
+    }
+
+    public String getTemplate() {
+        return template;
+    }
+
+    public List<String> getInputVariables() {
+        return inputVariables;
+    }
+
+    /**
+     * Lenient formatting: declared variables with non-null values are replaced,
+     * missing or null values leave their placeholder untouched.
+     */
+    public String format(Map<String, Object> values) {
+        Map<String, Object> safeValues = values == null ? Map.of() : values;
+        String result = template;
+        for (String variable : inputVariables) {
+            Object value = safeValues.get(variable);
             if (value != null) {
-                String placeholder = "{" + variable + "}";
-                result = result.replace(placeholder, value.toString());
+                result = result.replace("{" + variable + "}", value.toString());
             }
         }
-        
         return result;
     }
-    
+
+    /**
+     * Builds a template from its placeholders. Variables are collected in first
+     * appearance order and de-duplicated.
+     */
     public static PromptTemplate fromTemplate(String template) {
-        Pattern pattern = Pattern.compile("\\{([^}]+)\\}");
-        Matcher matcher = pattern.matcher(template);
-        
-        java.util.List<String> variables = new java.util.ArrayList<>();
-        while (matcher.find()) {
-            variables.add(matcher.group(1));
+        if (template == null) {
+            throw new IllegalArgumentException("template must not be null");
         }
-        
-        return new PromptTemplate(template, variables.toArray(new String[0]));
+        Matcher matcher = VARIABLE.matcher(template);
+        List<String> variables = new ArrayList<>();
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            if (!variables.contains(name)) {
+                variables.add(name);
+            }
+        }
+        return new PromptTemplate(template, variables.toArray(String[]::new));
     }
 }
