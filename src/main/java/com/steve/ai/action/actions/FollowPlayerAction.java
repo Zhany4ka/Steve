@@ -3,6 +3,8 @@ package com.steve.ai.action.actions;
 import com.steve.ai.action.ActionResult;
 import com.steve.ai.action.Task;
 import com.steve.ai.entity.SteveEntity;
+import com.steve.ai.util.ActionUtils;
+import com.steve.ai.util.PlayerTargetRules;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.List;
@@ -65,29 +67,19 @@ public class FollowPlayerAction extends BaseAction {
     }
 
     private void findPlayer() {
+        targetPlayer = null;
         java.util.List<? extends Player> players = steve.level().players();
         
         // First try exact name match
         for (Player player : players) {
-            if (player.getName().getString().equalsIgnoreCase(playerName)) {
+            if (PlayerTargetRules.matchesExact(playerName, player.getName().getString())) {
                 targetPlayer = player;
                 return;
             }
         }
         
-        if (playerName != null && (playerName.contains("PLAYER") || playerName.contains("NAME") || 
-            playerName.equalsIgnoreCase("me") || playerName.equalsIgnoreCase("you") || playerName.isEmpty())) {
-            Player nearest = null;
-            double nearestDistance = Double.MAX_VALUE;
-            
-            for (Player player : players) {
-                double distance = steve.distanceTo(player);
-                if (distance < nearestDistance) {
-                    nearest = player;
-                    nearestDistance = distance;
-                }
-            }
-            
+        if (PlayerTargetRules.isFallbackPlaceholder(playerName)) {
+            Player nearest = ActionUtils.findNearestPlayer(steve);
             if (nearest != null) {
                 targetPlayer = nearest;
                 playerName = nearest.getName().getString(); // Update to actual name
@@ -97,4 +89,3 @@ public class FollowPlayerAction extends BaseAction {
         }
     }
 }
-
