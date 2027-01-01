@@ -21,6 +21,7 @@ public class PromptTemplate {
 
     private final String template;
     private final List<String> inputVariables;
+    private final Set<String> declaredVariables;
 
     public PromptTemplate(String template, String... inputVariables) {
         if (template == null) {
@@ -38,6 +39,7 @@ public class PromptTemplate {
         }
         this.template = template;
         this.inputVariables = List.copyOf(variables);
+        this.declaredVariables = Set.copyOf(variables);
     }
 
     public String getTemplate() {
@@ -53,15 +55,38 @@ public class PromptTemplate {
      * missing or null values leave their placeholder untouched.
      */
     public String format(Map<String, Object> values) {
+        return render(values, false);
+    }
+
+    /**
+     * Single-pass rendering. Each placeholder is resolved against the original
+     * template, so a value that happens to contain another placeholder ({@code {b}})
+     * is inserted literally instead of being substituted again.
+     */
+    private String render(Map<String, Object> values, boolean strict) {
         Map<String, Object> safeValues = values == null ? Map.of() : values;
-        String result = template;
-        for (String variable : inputVariables) {
-            Object value = safeValues.get(variable);
-            if (value != null) {
-                result = result.replace("{" + variable + "}", value.toString());
+        Matcher matcher = VARIABLE.matcher(template);
+        StringBuilder output = new StringBuilder(template.length());
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            String replacement;
+            if (!declaredVariables.contains(name)) {
+                replacement = matcher.group();
+            } else {
+                Object value = safeValues.get(name);
+                if (value == null) {
+                    if (strict) {
+                        throw new IllegalArgumentException("Missing template variable: " + name);
+                    }
+                    replacement = matcher.group();
+                } else {
+                    replacement = value.toString();
+                }
             }
+            matcher.appendReplacement(output, Matcher.quoteReplacement(replacement));
         }
-        return result;
+        matcher.appendTail(output);
+        return output.toString();
     }
 
     /**

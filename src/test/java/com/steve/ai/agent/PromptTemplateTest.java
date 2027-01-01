@@ -87,4 +87,18 @@ class PromptTemplateTest {
         String tricky = "$1 \\ {b} %s";
         assertEquals(tricky + " {b}", new PromptTemplate("{a} {b}", "a", "b").format(new HashMap<>(Map.of("a", tricky))));
     }
+
+    @Test
+    void valuesAreNotSubstitutedAgainWhenTheyContainPlaceholders() {
+        PromptTemplate template = new PromptTemplate("{a} then {b}", "a", "b");
+        assertEquals("use {b} here then B",
+            template.format(Map.of("a", "use {b} here", "b", "B")));
+    }
+
+    @Test
+    void regexSpecialCharactersInValuesAreLiteral() {
+        PromptTemplate template = new PromptTemplate("path={path}", "path");
+        assertEquals("path=$1\\servers\\name",
+            template.format(Map.of("path", "$1\\servers\\name")));
+    }
 }
