@@ -2,6 +2,7 @@ package com.steve.ai.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.steve.ai.SteveMod;
+import com.steve.ai.ai.TextWrap;
 import com.steve.ai.ai.SteveNameRules;
 import com.steve.ai.command.AgentCommandRouter;
 import com.steve.ai.entity.SteveEntity;
@@ -27,6 +28,7 @@ public class SteveGUI {
     private static final int ANIMATION_SPEED = 20;
     private static final int MESSAGE_HEIGHT = 12;
     private static final int MAX_MESSAGES = 500;
+    private static final int MAX_LINES_PER_MESSAGE = 12;
     
     private static boolean isOpen = false;
     private static float slideOffset = PANEL_WIDTH; // Start fully hidden
@@ -180,11 +182,15 @@ public class SteveGUI {
         int messageAreaHeight = inputAreaY - messageAreaTop - 5;
         int messageAreaBottom = messageAreaTop + messageAreaHeight;
 
+        int maxBubbleWidth = PANEL_WIDTH - (PANEL_PADDING * 3);
+        int textAreaWidth = maxBubbleWidth - 10;
+        int lineHeight = mc.font.lineHeight + 1;
         int totalMessageHeight = 0;
+        List<List<String>> wrappedMessages = new ArrayList<>(messages.size());
         for (ChatMessage msg : messages) {
-            int maxBubbleWidth = PANEL_WIDTH - (PANEL_PADDING * 3);
-            String wrappedText = wrapText(mc.font, msg.text, maxBubbleWidth - 10);
-            int bubbleHeight = MESSAGE_HEIGHT + 10; // bubble padding
+            List<String> lines = TextWrap.wrap(msg.text, textAreaWidth, mc.font::width, MAX_LINES_PER_MESSAGE);
+            wrappedMessages.add(lines);
+            int bubbleHeight = lines.size() * lineHeight + 10; // bubble padding
             totalMessageHeight += bubbleHeight + 5 + 12; // message + spacing + name
         }
         maxScroll = Math.max(0, totalMessageHeight - messageAreaHeight);
@@ -206,47 +212,45 @@ public class SteveGUI {
             
             for (int i = messages.size() - 1; i >= 0; i--) {
                 ChatMessage msg = messages.get(i);
-                
-                int maxBubbleWidth = PANEL_WIDTH - (PANEL_PADDING * 3); // Leave space on sides
-                String wrappedText = wrapText(mc.font, msg.text, maxBubbleWidth - 10);
-                int textWidth = mc.font.width(wrappedText);
-                int textHeight = MESSAGE_HEIGHT;
+                List<String> lines = wrappedMessages.get(i);
+
+                int textWidth = 0;
+                for (String line : lines) {
+                    textWidth = Math.max(textWidth, mc.font.width(line));
+                }
                 int bubbleWidth = Math.min(textWidth + 10, maxBubbleWidth);
-                int bubbleHeight = textHeight + 10;
-                
+                int bubbleHeight = lines.size() * lineHeight + 10;
+
                 int msgY = currentY - bubbleHeight + scrollOffset;
-                
+
                 if (msgY + bubbleHeight < messageAreaTop - 20 || msgY > messageAreaBottom + 20) {
                     currentY -= bubbleHeight + 5;
                     continue;
                 }
-                
-                // Render message bubble based on sender
+
+                int bubbleX;
                 if (msg.isUser) {
-                    int bubbleX = screenWidth - bubbleWidth - PANEL_PADDING - 5;
-                    
-                    // Draw bubble background with gradient for alpha support
-                    graphics.fillGradient(bubbleX - 3, msgY - 3, bubbleX + bubbleWidth + 3, msgY + bubbleHeight, msg.bubbleColor, msg.bubbleColor);
-                    
-                    // Draw sender name (small, above bubble)
-                    graphics.drawString(mc.font, "§7" + msg.sender, bubbleX, msgY - 12, 0xFFCCCCCC);
-                    
-                    // Draw message text (white on colored bubble)
-                    graphics.drawString(mc.font, wrappedText, bubbleX + 5, msgY + 5, 0xFFFFFFFF);
-                    
+                    bubbleX = screenWidth - bubbleWidth - PANEL_PADDING - 5;
                 } else {
-                    int bubbleX = panelX + PANEL_PADDING;
-                    
-                    // Draw bubble background with gradient for alpha support
-                    graphics.fillGradient(bubbleX - 3, msgY - 3, bubbleX + bubbleWidth + 3, msgY + bubbleHeight, msg.bubbleColor, msg.bubbleColor);
-                    
-                    // Draw sender name (small, above bubble)
-                    graphics.drawString(mc.font, "§l" + msg.sender, bubbleX, msgY - 12, TEXT_COLOR);
-                    
-                    // Draw message text (white on colored bubble)
-                    graphics.drawString(mc.font, wrappedText, bubbleX + 5, msgY + 5, 0xFFFFFFFF);
+                    bubbleX = panelX + PANEL_PADDING;
                 }
-                
+
+                // Draw bubble background with gradient for alpha support
+                graphics.fillGradient(bubbleX - 3, msgY - 3, bubbleX + bubbleWidth + 3, msgY + bubbleHeight, msg.bubbleColor, msg.bubbleColor);
+
+                // Draw sender name (small, above bubble)
+                if (msg.isUser) {
+                    graphics.drawString(mc.font, "§7" + msg.sender, bubbleX, msgY - 12, 0xFFCCCCCC);
+                } else {
+                    graphics.drawString(mc.font, "§l" + msg.sender, bubbleX, msgY - 12, TEXT_COLOR);
+                }
+
+                // Draw all wrapped lines (white on colored bubble)
+                for (int lineIndex = 0; lineIndex < lines.size(); lineIndex++) {
+                    graphics.drawString(mc.font, lines.get(lineIndex), bubbleX + 5,
+                        msgY + 5 + lineIndex * lineHeight, 0xFFFFFFFF);
+                }
+
                 currentY -= bubbleHeight + 5 + 12; // Extra space for sender name
             }
         }
@@ -274,24 +278,6 @@ public class SteveGUI {
             panelX + PANEL_PADDING, screenHeight - 15, 0xFF555555);
         
         RenderSystem.disableBlend();
-    }
-
-    /**
-     * Simple word wrap for text
-     */
-    private static String wrapText(net.minecraft.client.gui.Font font, String text, int maxWidth) {
-        if (font.width(text) <= maxWidth) {
-            return text;
-        }
-        // Simple truncation for now
-        StringBuilder result = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
-            result.append(text.charAt(i));
-            if (font.width(result.toString() + "...") >= maxWidth) {
-                return result.substring(0, result.length() - 3) + "...";
-            }
-        }
-        return result.toString();
     }
 
     public static boolean handleKeyPress(int keyCode, int scanCode, int modifiers) {
