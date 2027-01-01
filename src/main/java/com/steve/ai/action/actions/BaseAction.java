@@ -28,6 +28,10 @@ public abstract class BaseAction {
     }
 
     public void cancel() {
+        // Never overwrite a finished action's result or run onCancel twice.
+        if (cancelled || result != null) {
+            return;
+        }
         cancelled = true;
         result = ActionResult.failure("Action cancelled");
         onCancel();
@@ -47,4 +51,3 @@ public abstract class BaseAction {
     
     public abstract String getDescription();
 }
-
