@@ -82,7 +82,8 @@ class VectorStoreTest {
         store.addText("diamonds spawn deep underground", Map.of());
 
         List<VectorStore.EmbeddingEntry> results = store.similaritySearch("mine iron ore", 3);
-        assertEquals(3, results.size());
+        // Unrelated memories score zero and are not returned.
+        assertEquals(1, results.size());
         assertEquals(relatedId, results.get(0).id);
         assertEquals("mine iron ore in the cave", results.get(0).text);
     }
@@ -106,12 +107,12 @@ class VectorStoreTest {
     @Test
     void stopWordOnlyTextHasZeroEmbeddingAndNeverMatches() {
         VectorStore store = new VectorStore(16);
-        store.addText("the and of to", Map.of());
-        List<VectorStore.EmbeddingEntry> results = store.similaritySearch("mine iron", 5);
-        assertEquals(1, results.size());
-        for (float value : results.get(0).embedding) {
+        String id = store.addText("the and of to", Map.of());
+        assertEquals(1, store.size());
+        for (float value : store.get(id).embedding) {
             assertEquals(0.0f, value, 0.0f);
         }
+        assertTrue(store.similaritySearch("mine iron", 5).isEmpty());
         assertTrue(store.similaritySearch("the and of", 5).isEmpty());
     }
 
@@ -316,8 +317,38 @@ class VectorStoreTest {
         store.addText("mine iron ore", Map.of());
         store.addText("mine iron ingots", Map.of());
         assertEquals(2, store.size());
-        List<String> ids = store.similaritySearch("old rare keyword", 10).stream().map(e -> e.id).toList();
+        List<String> ids = store.similaritySearch("mine iron ore", 10).stream().map(e -> e.id).toList();
         assertFalse(ids.contains(oldId));
         assertEquals(2, ids.size());
+    }
+
+    @Test
+    void minimumSimilarityFiltersWeakMatches() {
+        VectorStore store = new VectorStore(384);
+        String strong = store.addText("mine iron ore", Map.of());
+        String weak = store.addText("mine coal", Map.of());
+
+        List<String> defaultIds = store.similaritySearch("mine iron ore", 5).stream().map(e -> e.id).toList();
+        assertEquals(strong, defaultIds.get(0));
+        assertTrue(defaultIds.contains(weak));
+
+        List<String> strictIds = store.similaritySearch("mine iron ore", 5, 0.5)
+            .stream().map(e -> e.id).toList();
+        assertEquals(List.of(strong), strictIds);
+
+        List<String> veryStrictIds = store.similaritySearch("mine iron ore", 5, 0.99)
+            .stream().map(e -> e.id).toList();
+        assertEquals(List.of(strong), veryStrictIds);
+    }
+
+    @Test
+    void minimumSimilarityMustBeInRange() {
+        VectorStore store = new VectorStore(32);
+        store.addText("mine iron ore", Map.of());
+        assertThrows(IllegalArgumentException.class, () -> store.similaritySearch("mine iron", 3, -0.01));
+        assertThrows(IllegalArgumentException.class, () -> store.similaritySearch("mine iron", 3, 1.01));
+        assertThrows(IllegalArgumentException.class, () -> store.similaritySearch("mine iron", 3, Double.NaN));
+        assertThrows(IllegalArgumentException.class, () -> store.similaritySearch("mine iron", 3, Double.POSITIVE_INFINITY));
+        assertEquals(1, store.similaritySearch("mine iron ore", 3, 0.0).size());
     }
 }

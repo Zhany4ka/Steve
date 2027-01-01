@@ -82,11 +82,22 @@ public class VectorStore {
     }
 
     /**
-     * Returns up to {@code k} entries ordered by descending cosine similarity.
-     * Null, blank, stop-word-only queries and non-positive {@code k} return an
-     * empty list.
+     * Returns up to {@code k} entries with a positive cosine similarity, ordered
+     * by descending similarity. Null, blank, stop-word-only queries and
+     * non-positive {@code k} return an empty list.
      */
     public synchronized List<EmbeddingEntry> similaritySearch(String query, int k) {
+        return similaritySearch(query, k, 0.0);
+    }
+
+    /**
+     * Like {@link #similaritySearch(String, int)} but also requires a minimum
+     * similarity in {@code [0.0, 1.0]}. Entries scoring exactly zero never match.
+     */
+    public synchronized List<EmbeddingEntry> similaritySearch(String query, int k, double minSimilarity) {
+        if (!Double.isFinite(minSimilarity) || minSimilarity < 0.0 || minSimilarity > 1.0) {
+            throw new IllegalArgumentException("minSimilarity must be between 0.0 and 1.0");
+        }
         if (k <= 0 || query == null || query.isBlank() || store.isEmpty()) {
             return List.of();
         }
@@ -110,7 +121,9 @@ public class VectorStore {
             if (results.size() >= k) {
                 break;
             }
-            results.add(candidate.entry);
+            if (candidate.score > 0.0f && candidate.score >= minSimilarity) {
+                results.add(candidate.entry);
+            }
         }
         return results;
     }
