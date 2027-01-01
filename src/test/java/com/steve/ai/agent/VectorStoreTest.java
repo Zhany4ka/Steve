@@ -277,4 +277,47 @@ class VectorStoreTest {
         }
         assertEquals(threads * perThread, store.size());
     }
+
+    @Test
+    void rejectsNonPositiveMaxEntries() {
+        assertThrows(IllegalArgumentException.class, () -> new VectorStore(16, 0));
+        assertThrows(IllegalArgumentException.class, () -> new VectorStore(16, -1));
+        assertEquals(VectorStore.DEFAULT_MAX_ENTRIES, new VectorStore(16).getMaxEntries());
+        assertEquals(3, new VectorStore(16, 3).getMaxEntries());
+    }
+
+    @Test
+    void evictsOldestEntriesWhenLimitIsReached() {
+        VectorStore store = new VectorStore(32, 3);
+        String first = store.addText("alpha old memory", Map.of("n", 1));
+        String second = store.addText("beta old memory", Map.of("n", 2));
+        String third = store.addText("mine iron ore", Map.of("n", 3));
+        assertEquals(3, store.size());
+
+        String fourth = store.addText("mine iron ore two", Map.of("n", 4));
+        assertEquals(3, store.size());
+        assertNull(store.get(first));
+        assertNotNull(store.get(second));
+        assertNotNull(store.get(third));
+        assertNotNull(store.get(fourth));
+
+        String fifth = store.addText("mine iron ore three", Map.of("n", 5));
+        assertEquals(3, store.size());
+        assertNull(store.get(second));
+        assertNotNull(store.get(third));
+        assertNotNull(store.get(fourth));
+        assertNotNull(store.get(fifth));
+    }
+
+    @Test
+    void evictedEntriesNoLongerAppearInSearchResults() {
+        VectorStore store = new VectorStore(32, 2);
+        String oldId = store.addText("old rare keyword", Map.of());
+        store.addText("mine iron ore", Map.of());
+        store.addText("mine iron ingots", Map.of());
+        assertEquals(2, store.size());
+        List<String> ids = store.similaritySearch("old rare keyword", 10).stream().map(e -> e.id).toList();
+        assertFalse(ids.contains(oldId));
+        assertEquals(2, ids.size());
+    }
 }

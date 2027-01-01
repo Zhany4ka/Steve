@@ -3,6 +3,7 @@ package com.steve.ai.agent;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,24 +21,38 @@ import java.util.UUID;
 public class VectorStore {
     public static final int MIN_DIMENSIONS = 1;
     public static final int MAX_DIMENSIONS = 4096;
+    public static final int DEFAULT_MAX_ENTRIES = 10_000;
     static final float UNIGRAM_WEIGHT = 1.0f;
     static final float BIGRAM_WEIGHT = 0.75f;
 
     private final Map<String, EmbeddingEntry> store;
     private final int dimensions;
+    private final int maxEntries;
 
     public VectorStore(int dimensions) {
+        this(dimensions, DEFAULT_MAX_ENTRIES);
+    }
+
+    public VectorStore(int dimensions, int maxEntries) {
         if (dimensions < MIN_DIMENSIONS || dimensions > MAX_DIMENSIONS) {
             throw new IllegalArgumentException(
                 "dimensions must be between " + MIN_DIMENSIONS + " and " + MAX_DIMENSIONS);
         }
+        if (maxEntries < 1) {
+            throw new IllegalArgumentException("maxEntries must be at least 1");
+        }
         this.dimensions = dimensions;
+        this.maxEntries = maxEntries;
         // Insertion order gives a stable tie-break for equally similar entries.
         this.store = new LinkedHashMap<>();
     }
 
     public int getDimensions() {
         return dimensions;
+    }
+
+    public int getMaxEntries() {
+        return maxEntries;
     }
 
     /**
@@ -54,7 +69,16 @@ public class VectorStore {
         float[] embedding = generateEmbedding(text);
         EmbeddingEntry entry = new EmbeddingEntry(id, text, embedding, metadata == null ? Map.of() : metadata);
         store.put(id, entry);
+        evictOldestBeyondLimit();
         return id;
+    }
+
+    private void evictOldestBeyondLimit() {
+        Iterator<Map.Entry<String, EmbeddingEntry>> iterator = store.entrySet().iterator();
+        while (store.size() > maxEntries && iterator.hasNext()) {
+            iterator.next();
+            iterator.remove();
+        }
     }
 
     /**
