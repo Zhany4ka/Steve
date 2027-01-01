@@ -2,7 +2,9 @@ package com.steve.ai.memory;
 
 import com.steve.ai.entity.SteveEntity;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -78,46 +80,29 @@ public class WorldKnowledge {
     }
 
     public String getNearbyBlocksSummary() {
-        if (nearbyBlocks.isEmpty()) {
-            return "none";
+        if (nearbyBlocks == null || nearbyBlocks.isEmpty()) {
+            return WorldSummary.NONE;
         }
-        
-        List<Map.Entry<Block, Integer>> sorted = nearbyBlocks.entrySet().stream()
-            .sorted((a, b) -> b.getValue().compareTo(a.getValue()))
-            .limit(5)
-            .toList();
-        
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < sorted.size(); i++) {
-            if (i > 0) sb.append(", ");
-            Map.Entry<Block, Integer> entry = sorted.get(i);
-            sb.append(entry.getKey().getName().getString());
+        Map<String, Integer> counts = new HashMap<>();
+        for (Map.Entry<Block, Integer> entry : nearbyBlocks.entrySet()) {
+            counts.put(entry.getKey().getName().getString(), entry.getValue());
         }
-        
-        return sb.toString();
+        return WorldSummary.topNames(counts, 5);
     }
 
     public String getNearbyEntitiesSummary() {
-        if (nearbyEntities.isEmpty()) {
-            return "none";
+        if (nearbyEntities == null || nearbyEntities.isEmpty()) {
+            return WorldSummary.NONE;
         }
-        
+
         Map<String, Integer> entityCounts = new HashMap<>();
         for (Entity entity : nearbyEntities) {
-            String name = entity.getType().toString();
-            entityCounts.put(name, entityCounts.getOrDefault(name, 0) + 1);
+            ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+            String name = key != null ? key.toString() : "unknown";
+            entityCounts.merge(name, 1, Integer::sum);
         }
-        
-        StringBuilder sb = new StringBuilder();
-        int count = 0;
-        for (Map.Entry<String, Integer> entry : entityCounts.entrySet()) {
-            if (count > 0) sb.append(", ");
-            sb.append(entry.getValue()).append(" ").append(entry.getKey());
-            count++;
-            if (count >= 5) break;
-        }
-        
-        return sb.toString();
+
+        return WorldSummary.countedSummary(entityCounts, 5);
     }
 
     public Map<Block, Integer> getNearbyBlocks() {
@@ -136,11 +121,6 @@ public class WorldKnowledge {
             }
         }
         
-        if (playerNames.isEmpty()) {
-            return "none";
-        }
-        
-        return String.join(", ", playerNames);
+        return WorldSummary.joinedNames(playerNames);
     }
 }
-
