@@ -47,21 +47,22 @@ public class ActionUtils {
 
     /**
      * Parse a block name string into a Block instance
-     * Handles common resource names and aliases
+     * Handles common resource names and aliases through {@link BlockNameResolver}.
      *
      * @param blockName The block name (e.g., "iron_ore", "diamond", "minecraft:stone")
      * @return The Block instance, or Blocks.AIR if not found
      */
     public static Block parseBlock(String blockName) {
-        blockName = blockName.toLowerCase().replace(" ", "_");
-
-        // Add minecraft namespace if not present
-        if (!blockName.contains(":")) {
-            blockName = "minecraft:" + blockName;
+        var resolved = BlockNameResolver.resolve(blockName);
+        if (resolved.isEmpty()) {
+            return Blocks.AIR;
         }
-
-        ResourceLocation resourceLocation = new ResourceLocation(blockName);
-        Block block = BuiltInRegistries.BLOCK.get(resourceLocation);
-        return block != null ? block : Blocks.AIR;
+        try {
+            Block block = BuiltInRegistries.BLOCK.get(new ResourceLocation(resolved.get()));
+            return block != null ? block : Blocks.AIR;
+        } catch (RuntimeException ignored) {
+            // Invalid ids and registry lookup failures must not crash an entity tick.
+            return Blocks.AIR;
+        }
     }
 }
