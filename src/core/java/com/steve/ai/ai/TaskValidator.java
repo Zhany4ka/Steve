@@ -2,7 +2,6 @@ package com.steve.ai.ai;
 
 import com.steve.ai.action.Task;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -86,9 +85,9 @@ public final class TaskValidator {
     }
 
     private static void validateCoordinates(Task task, List<String> problems) {
-        Integer x = readInt(task.getParameter("x"));
-        Integer y = readInt(task.getParameter("y"));
-        Integer z = readInt(task.getParameter("z"));
+        Integer x = TaskNumbers.asInt(task.getParameter("x"));
+        Integer y = TaskNumbers.asInt(task.getParameter("y"));
+        Integer z = TaskNumbers.asInt(task.getParameter("z"));
         if (x == null) {
             problems.add("x is missing or non-integer");
         } else if (Math.abs((long) x) > MAX_PATHFIND_COORDINATE) {
@@ -116,7 +115,7 @@ public final class TaskValidator {
     }
 
     private static void requireQuantity(Task task, String key, int max, List<String> problems) {
-        Integer quantity = readInt(task.getParameter(key));
+        Integer quantity = TaskNumbers.asInt(task.getParameter(key));
         if (quantity == null) {
             problems.add(key + " is missing or non-integer");
         } else if (quantity < 1 || quantity > max) {
@@ -154,9 +153,9 @@ public final class TaskValidator {
                 problems.add("dimensions must be a list of three integers");
                 return;
             }
-            Integer width = readInt(list.get(0));
-            Integer height = readInt(list.get(1));
-            Integer depth = readInt(list.get(2));
+            Integer width = TaskNumbers.asInt(list.get(0));
+            Integer height = TaskNumbers.asInt(list.get(1));
+            Integer depth = TaskNumbers.asInt(list.get(2));
             if (width == null || height == null || depth == null) {
                 problems.add("dimensions must contain three integers");
                 return;
@@ -175,27 +174,5 @@ public final class TaskValidator {
                 problems.add("tower requires equal width and depth");
             }
         }
-    }
-
-    private static Integer readInt(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof Number number) {
-            double asDouble = number.doubleValue();
-            if (!Double.isFinite(asDouble) || asDouble != Math.rint(asDouble)
-                    || asDouble < Integer.MIN_VALUE || asDouble > Integer.MAX_VALUE) {
-                return null;
-            }
-            return (int) asDouble;
-        }
-        if (value instanceof CharSequence text) {
-            try {
-                return new BigDecimal(text.toString().trim()).intValueExact();
-            } catch (NumberFormatException | ArithmeticException ignored) {
-                return null;
-            }
-        }
-        return null;
     }
 }
