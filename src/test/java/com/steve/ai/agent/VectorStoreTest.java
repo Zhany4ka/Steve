@@ -1,0 +1,211 @@
+package com.steve.ai.agent;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class VectorStoreTest {
+
+    private static float dot(float[] left, float[] right) {
+        float sum = 0f;
+        for (int i = 0; i < left.length; i++) {
+            sum += left[i] * right[i];
+        }
+        return sum;
+    }
+
+    @Test
+    void rejectsInvalidDimensions() {
+        assertThrows(IllegalArgumentException.class, () -> new VectorStore(0));
+        assertThrows(IllegalArgumentException.class, () -> new VectorStore(-5));
+        assertThrows(IllegalArgumentException.class, () -> new VectorStore(VectorStore.MAX_DIMENSIONS + 1));
+    }
+
+    @Test
+    void acceptsBoundaryDimensions() {
+        assertEquals(1, new VectorStore(1).getDimensions());
+        assertEquals(VectorStore.MAX_DIMENSIONS, new VectorStore(VectorStore.MAX_DIMENSIONS).getDimensions());
+    }
+
+    @Test
+    void addTextReturnsIdAndStoresEntry() {
+        VectorStore store = new VectorStore(16);
+        String id = store.addText("mine iron ore", Map.of("role", "user"));
+        List<VectorStore.EmbeddingEntry> results = store.similaritySearch("mine iron ore", 1);
+        assertEquals(1, results.size());
+        assertEquals(id, results.get(0).id);
+        assertEquals("mine iron ore", results.get(0).text);
+        assertEquals("user", results.get(0).metadata.get("role"));
+    }
+
+    @Test
+    void addTextRejectsNullText() {
+        assertThrows(IllegalArgumentException.class, () -> new VectorStore(8).addText(null, Map.of()));
+    }
+
+    @Test
+    void nullMetadataBecomesEmptyMap() {
+        VectorStore store = new VectorStore(8);
+        store.addText("iron", null);
+        assertEquals(Map.of(), store.similaritySearch("iron", 1).get(0).metadata);
+    }
+
+    @Test
+    void identicalTextHasUnitCosineSimilarity() {
+        VectorStore store = new VectorStore(64);
+        String id = store.addText("follow the player through the forest", Map.of());
+        float[] embedding = store.similaritySearch("follow the player through the forest", 1).get(0).embedding;
+        assertEquals(1.0f, dot(embedding, embedding), 1e-4f);
+        assertEquals(id, store.similaritySearch("follow the player through the forest", 1).get(0).id);
+    }
+
+    @Test
+    void relatedMemoryRanksAboveUnrelatedMemory() {
+        VectorStore store = new VectorStore(384);
+        store.addText("build a wooden house near the player", Map.of());
+        String relatedId = store.addText("mine iron ore in the cave", Map.of());
+        store.addText("diamonds spawn deep underground", Map.of());
+
+        List<VectorStore.EmbeddingEntry> results = store.similaritySearch("mine iron ore", 3);
+        assertEquals(3, results.size());
+        assertEquals(relatedId, results.get(0).id);
+        assertEquals("mine iron ore in the cave", results.get(0).text);
+    }
+
+    @Test
+    void blankAndNullQueriesReturnEmpty() {
+        VectorStore store = new VectorStore(16);
+        store.addText("mine iron", Map.of());
+        assertEquals(List.of(), store.similaritySearch(null, 3));
+        assertEquals(List.of(), store.similaritySearch("", 3));
+        assertEquals(List.of(), store.similaritySearch("   ", 3));
+    }
+
+    @Test
+    void stopWordOnlyQueryReturnsEmpty() {
+        VectorStore store = new VectorStore(16);
+        store.addText("mine iron", Map.of());
+        assertEquals(List.of(), store.similaritySearch("the and of", 3));
+    }
+
+    @Test
+    void stopWordOnlyTextHasZeroEmbeddingAndNeverMatches() {
+        VectorStore store = new VectorStore(16);
+        store.addText("the and of to", Map.of());
+        List<VectorStore.EmbeddingEntry> results = store.similaritySearch("mine iron", 5);
+        assertEquals(1, results.size());
+        for (float value : results.get(0).embedding) {
+            assertEquals(0.0f, value, 0.0f);
+        }
+        assertTrue(store.similaritySearch("the and of", 5).isEmpty());
+    }
+
+    @Test
+    void emptyStoreAndNonPositiveKLimitResults() {
+        VectorStore empty = new VectorStore(16);
+        assertEquals(List.of(), empty.similaritySearch("iron", 3));
+
+        VectorStore store = new VectorStore(16);
+        store.addText("mine iron ore", Map.of());
+        store.addText("mine iron ingots", Map.of());
+        assertEquals(List.of(), store.similaritySearch("iron", 0));
+        assertEquals(List.of(), store.similaritySearch("iron", -2));
+        assertEquals(1, store.similaritySearch("iron", 1).size());
+        assertEquals(2, store.similaritySearch("iron", 100).size());
+    }
+
+    @Test
+    void duplicateTextsAreBothRetainedAndReturned() {
+        VectorStore store = new VectorStore(32);
+        String first = store.addText("mine iron ore", Map.of("n", 1));
+        String second = store.addText("mine iron ore", Map.of("n", 2));
+        assertFalse(first.equals(second));
+        List<String> ids = store.similaritySearch("mine iron ore", 2).stream().map(e -> e.id).toList();
+        assertTrue(ids.contains(first));
+        assertTrue(ids.contains(second));
+    }
+
+    @Test
+    void embeddingsAreDeterministicAcrossStoresAndFinite() {
+        String text = "Построй дом из até 20 блоков!";
+        VectorStore first = new VectorStore(128);
+        VectorStore second = new VectorStore(128);
+        first.addText(text, Map.of());
+        second.addText(text, Map.of());
+        float[] left = first.similaritySearch(text, 1).get(0).embedding;
+        float[] right = second.similaritySearch(text, 1).get(0).embedding;
+        assertEquals(left.length, right.length);
+        for (int i = 0; i < left.length; i++) {
+            assertTrue(Float.isFinite(left[i]));
+            assertEquals(left[i], right[i], 0.0f);
+        }
+        assertEquals(1.0f, dot(left, right), 1e-4f);
+    }
+
+    @Test
+    void fnvHashIsStableAndDistinguishesInputs() {
+        assertEquals(VectorStore.fnv1a64("iron"), VectorStore.fnv1a64("iron"));
+        assertTrue(VectorStore.fnv1a64("iron") != VectorStore.fnv1a64("irox"));
+        assertTrue(VectorStore.fnv1a64("привет") != VectorStore.fnv1a64("привет!"));
+    }
+
+    @Test
+    void metadataIsDefensivelyCopiedAndUnmodifiable() {
+        VectorStore store = new VectorStore(8);
+        Map<String, Object> source = new HashMap<>();
+        source.put("role", "user");
+        store.addText("iron", source);
+        source.put("role", "changed");
+        source.put("extra", "value");
+
+        VectorStore.EmbeddingEntry entry = store.similaritySearch("iron", 1).get(0);
+        assertEquals("user", entry.metadata.get("role"));
+        assertFalse(entry.metadata.containsKey("extra"));
+        assertThrows(UnsupportedOperationException.class, () -> entry.metadata.put("x", "y"));
+    }
+
+    @Test
+    void embeddingEntryCopiesArraysAndHandlesNulls() {
+        float[] source = {1f, 0f};
+        VectorStore.EmbeddingEntry entry = new VectorStore.EmbeddingEntry("id", "text", source, null);
+        source[0] = 99f;
+        assertEquals(1f, entry.embedding[0], 0f);
+        assertEquals(Map.of(), entry.metadata);
+
+        VectorStore.EmbeddingEntry empty = new VectorStore.EmbeddingEntry("id", "text", null, Map.of());
+        assertNotNull(empty.embedding);
+        assertEquals(0, empty.embedding.length);
+    }
+
+    @Test
+    void resultOrderIsDeterministicForRepeatedSearches() {
+        VectorStore store = new VectorStore(64);
+        for (int i = 0; i < 20; i++) {
+            store.addText("mine iron ore number " + i, Map.of("n", i));
+        }
+        List<String> first = store.similaritySearch("mine iron ore", 5).stream().map(e -> e.id).toList();
+        List<String> second = store.similaritySearch("mine iron ore", 5).stream().map(e -> e.id).toList();
+        assertEquals(first, second);
+    }
+
+    @Test
+    void veryLongTextsAndQueriesAreBoundedAndSafe() {
+        VectorStore store = new VectorStore(32);
+        String longText = "iron ".repeat(TextTokenizer.MAX_TOKENS + 100);
+        store.addText(longText, Map.of());
+        List<VectorStore.EmbeddingEntry> results = store.similaritySearch(longText, 1);
+        assertEquals(1, results.size());
+        for (float value : results.get(0).embedding) {
+            assertTrue(Float.isFinite(value));
+        }
+    }
+}
