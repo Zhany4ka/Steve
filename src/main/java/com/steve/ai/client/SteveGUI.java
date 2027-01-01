@@ -2,6 +2,8 @@ package com.steve.ai.client;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.steve.ai.SteveMod;
+import com.steve.ai.ai.SteveNameRules;
+import com.steve.ai.command.AgentCommandRouter;
 import com.steve.ai.entity.SteveEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -12,6 +14,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Side-mounted GUI panel for Steve agent interaction.
@@ -387,78 +390,58 @@ public class SteveGUI {
         
         addUserMessage(command);
 
-        if (command.toLowerCase().startsWith("spawn ")) {
-            String name = command.substring(6).trim();
+        if (command.regionMatches(true, 0, "spawn ", 0, 6)) {
+            String name = SteveNameRules.normalize(command.substring(6));
             if (name.isEmpty()) name = "Steve";
+            Optional<String> problem = SteveNameRules.problem(name);
+            if (problem.isPresent()) {
+                addSystemMessage("Invalid name: " + problem.get());
+                return;
+            }
             if (mc.player != null) {
-                mc.player.connection.sendCommand("steve spawn " + name);
+                mc.player.connection.sendCommand("steve spawn " + SteveNameRules.quote(name));
                 addSystemMessage("Spawning Steve agent: " + name);
             }
             return;
         }
 
-        List<String> targetSteves = parseTargetSteves(command);
-        
-        if (targetSteves.isEmpty()) {
-            var steves = SteveMod.getSteveManager().getAllSteves();
-            if (!steves.isEmpty()) {
-                targetSteves.add(steves.iterator().next().getSteveName());
-            } else {
-                // No Steves available
+        List<String> availableNames = new ArrayList<>();
+        for (SteveEntity steve : SteveMod.getSteveManager().getAllSteves()) {
+            availableNames.add(steve.getSteveName());
+        }
+        AgentCommandRouter.Dispatch dispatch = AgentCommandRouter.route(command, availableNames);
+
+        if (dispatch.broadcast()) {
+            if (!dispatch.hasTargets()) {
                 addSystemMessage("No Steve agents found! Use 'spawn <name>' to create one.");
                 return;
             }
+        } else if (!dispatch.hasTargets()) {
+            if (availableNames.isEmpty()) {
+                addSystemMessage("No Steve agents found! Use 'spawn <name>' to create one.");
+                return;
+            }
+            dispatch = new AgentCommandRouter.Dispatch(List.of(availableNames.get(0)), dispatch.instruction(), false);
+        }
+
+        if (!dispatch.hasInstruction()) {
+            addSystemMessage("Tell me what to do, for example: 'Bob build a house'.");
+            return;
         }
 
         // Send command to all targeted Steves
         if (mc.player != null) {
-            for (String steveName : targetSteves) {
-                mc.player.connection.sendCommand("steve tell " + steveName + " " + command);
+            for (String steveName : dispatch.targets()) {
+                mc.player.connection.sendCommand(
+                    "steve tell " + SteveNameRules.quote(steveName) + " " + dispatch.instruction());
             }
             
-            if (targetSteves.size() > 1) {
-                addSystemMessage("→ " + String.join(", ", targetSteves) + ": " + command);
+            if (dispatch.targets().size() > 1) {
+                addSystemMessage("→ " + String.join(", ", dispatch.targets()) + ": " + dispatch.instruction());
             } else {
-                addSystemMessage("→ " + targetSteves.get(0) + ": " + command);
+                addSystemMessage("→ " + dispatch.targets().get(0) + ": " + dispatch.instruction());
             }
         }
-    }
-    
-    private static List<String> parseTargetSteves(String command) {
-        List<String> targets = new ArrayList<>();
-        String commandLower = command.toLowerCase();
-        
-        if (commandLower.startsWith("all steves ") || commandLower.startsWith("all ") || 
-            commandLower.startsWith("everyone ") || commandLower.startsWith("everybody ")) {
-            var allSteves = SteveMod.getSteveManager().getAllSteves();
-            for (SteveEntity steve : allSteves) {
-                targets.add(steve.getSteveName());
-            }
-            return targets;
-        }
-        
-        var allSteves = SteveMod.getSteveManager().getAllSteves();
-        List<String> availableNames = new ArrayList<>();
-        for (SteveEntity steve : allSteves) {
-            availableNames.add(steve.getSteveName().toLowerCase());
-        }
-        
-        String[] parts = command.split(",");
-        for (String part : parts) {
-            String trimmed = part.trim();
-            String firstWord = trimmed.split(" ")[0].toLowerCase();
-            
-            if (availableNames.contains(firstWord)) {
-                for (SteveEntity steve : allSteves) {
-                    if (steve.getSteveName().equalsIgnoreCase(firstWord)) {
-                        targets.add(steve.getSteveName());
-                        break;
-                    }
-                }
-            }
-        }
-        
-        return targets;
     }
 
     public static void tick() {

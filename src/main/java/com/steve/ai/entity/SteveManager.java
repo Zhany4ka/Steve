@@ -1,6 +1,7 @@
 package com.steve.ai.entity;
 
 import com.steve.ai.SteveMod;
+import com.steve.ai.ai.SteveNameRules;
 import com.steve.ai.config.SteveConfig;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.MobSpawnType;
@@ -19,6 +20,10 @@ public class SteveManager {
     }
 
     public SteveEntity spawnSteve(ServerLevel level, Vec3 position, String name) {        SteveMod.LOGGER.info("Current active Steves: {}", activeSteves.size());
+        if (!SteveNameRules.isValid(name)) {
+            SteveMod.LOGGER.warn("Refusing to spawn Steve: {}", SteveNameRules.problem(name).orElse("invalid name"));
+            return null;
+        }
         
         if (activeSteves.containsKey(name)) {
             SteveMod.LOGGER.warn("Steve name '{}' already exists", name);
@@ -105,4 +110,3 @@ public class SteveManager {
         }
     }
 }
-

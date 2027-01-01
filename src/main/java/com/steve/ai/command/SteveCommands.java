@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.steve.ai.SteveMod;
+import com.steve.ai.ai.SteveNameRules;
 import com.steve.ai.entity.SteveEntity;
 import com.steve.ai.entity.SteveManager;
 import net.minecraft.commands.CommandSourceStack;
@@ -37,6 +38,11 @@ public class SteveCommands {
     private static int spawnSteve(CommandContext<CommandSourceStack> context) {
         String name = StringArgumentType.getString(context, "name");
         CommandSourceStack source = context.getSource();
+        var nameProblem = SteveNameRules.problem(name);
+        if (nameProblem.isPresent()) {
+            source.sendFailure(Component.literal("Invalid Steve name: " + nameProblem.get()));
+            return 0;
+        }
         
         ServerLevel serverLevel = source.getLevel();
         if (serverLevel == null) {
@@ -133,4 +139,3 @@ public class SteveCommands {
         }
     }
 }
-
